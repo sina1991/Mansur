@@ -23,7 +23,7 @@ def database(path):
             ).fetchone()
             if legacy:
                 raise DomainError("Legacy prototype database. Use a new --db path; the original database is preserved.")
-        elif version not in {1, 2, 3, 4, 5, 6}:
+        elif version not in {1, 2, 3, 4, 5, 6, 7}:
             raise DomainError(f"Unsupported database version {version}.")
         if version < 4:
             schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
@@ -54,8 +54,26 @@ def database(path):
             """)
             db.execute("PRAGMA user_version = 6")
             db.commit()
+            version = 6
         db.execute("BEGIN IMMEDIATE")
         with db:
+            if version < 7 and db.execute("PRAGMA user_version").fetchone()[0] < 7:
+                db.execute("ALTER TABLE jobs ADD COLUMN gps_source_url TEXT")
+                db.execute("""
+                    CREATE TABLE mission_tracking (
+                        job_id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+                        invite_token TEXT,
+                        invite_until INTEGER,
+                        phone_hash TEXT,
+                        phone_until INTEGER,
+                        latitude REAL,
+                        longitude REAL,
+                        accuracy REAL,
+                        received_at INTEGER
+                    )
+                """)
+                db.execute("CREATE INDEX execution_updates_job ON execution_updates(job_id, id)")
+                db.execute("PRAGMA user_version = 7")
             yield db
     finally:
         db.close()

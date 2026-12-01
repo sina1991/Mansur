@@ -34,7 +34,7 @@
     "Data explorer":"جست‌وجوی داده‌ها","Filter records from the Mansur database":"فیلتر رکوردهای پایگاه داده منصور","Dataset":"مجموعه‌داده","Filter expression":"عبارت فیلتر","status=active · tons>=50 · manager~Ali":"status=active · tons>=50 · manager~Ali","Run report":"اجرای گزارش","Results":"نتایج","Matching SQLite records":"رکوردهای منطبق در SQLite","Choose a dataset and run a report.":"یک مجموعه‌داده انتخاب و گزارش را اجرا کنید.",
     "Could not load this section":"بارگذاری این بخش انجام نشد","Request failed":"درخواست ناموفق بود","Draft completed and added to the active unit list.":"پیش‌نویس تکمیل و به فهرست یونیت‌های فعال افزوده شد.","Unit profile created.":"پروفایل یونیت ثبت شد.","Unit profile updated.":"پروفایل یونیت ویرایش شد.","Unit status updated.":"وضعیت یونیت به‌روزرسانی شد.","Mission request created.":"درخواست ماموریت ثبت شد.","Mission document issued.":"سند ماموریت ابلاغ شد.","Execution update saved.":"گزارش اجرا ذخیره شد.","Unit assigned and dispatch document created.":"یونیت تخصیص یافت و سند ابلاغ ساخته شد.",
     "requested":"درخواست‌شده","issued":"ابلاغ‌شده","assigned":"تخصیص‌یافته","in_progress":"درحال‌اجرا","completed":"تکمیل‌شده","active":"فعال","inactive":"غیرفعال","Draft":"پیش‌نویس","Added":"افزوده شد","Edited":"ویرایش شد","Activated":"فعال شد","Deactivated":"غیرفعال شد",
-    "Pilot chat":"گفت‌وگوی پایلوت","Create a mission through a guided conversation":"ثبت مأموریت با گفت‌وگوی راهنما","The example values are editable and clearly marked as demo data.":"مقادیر نمونه قابل ویرایش هستند و به‌عنوان دادهٔ آزمایشی مشخص شده‌اند.","Create and publish a sample mission":"ساخت و انتشار مأموریت نمونه","Open the operator marketplace":"رفتن به فهرست اپراتور","Mission published":"مأموریت منتشر شد","This mission is now visible to eligible operators.":"این مأموریت برای اپراتورهای واجد شرایط قابل مشاهده است.","Available missions":"ماموریت‌های موجود","Select and start":"انتخاب و شروع","Your profile and work history":"پروفایل و سوابق کاری شما","No eligible missions are available right now.":"در حال حاضر مأموریت واجد شرایطی وجود ندارد.","Demo accounts":"حساب‌های نمایشی","Password":"گذرواژه","Admin":"مدیر سیستم","Job manager":"مدیر مأموریت","Operator":"اپراتور","admin":"مدیر سیستم","job_manager":"مدیر مأموریت","operator":"اپراتور","Sample data":"اطلاعات نمونه","Demo data seeded":"داده‌های آزمایشی آماده شد"
+    "Pilot chat":"گفت‌وگوی پایلوت","Create a mission through a guided conversation":"ثبت مأموریت با گفت‌وگوی راهنما","The example values are editable and clearly marked as demo data.":"مقادیر نمونه قابل ویرایش هستند و به‌عنوان دادهٔ آزمایشی مشخص شده‌اند.","Create and publish a sample mission":"ساخت و انتشار مأموریت نمونه","Open the operator marketplace":"رفتن به فهرست اپراتور","Mission published":"مأموریت منتشر شد","This mission is now visible to eligible operators.":"این مأموریت برای اپراتورهای واجد شرایط قابل مشاهده است.","Available missions":"ماموریت‌های موجود","Accept mission":"پذیرش مأموریت","Your profile and work history":"پروفایل و سوابق کاری شما","No eligible missions are available right now.":"در حال حاضر مأموریت واجد شرایطی وجود ندارد.","Demo accounts":"حساب‌های نمایشی","Password":"گذرواژه","Admin":"مدیر سیستم","Job manager":"مدیر مأموریت","Operator":"اپراتور","admin":"مدیر سیستم","job_manager":"مدیر مأموریت","operator":"اپراتور","Sample data":"اطلاعات نمونه","Demo data seeded":"داده‌های آزمایشی آماده شد"
   };
   function translateText(value) {
     if (lang !== "fa") return value;
@@ -145,7 +145,11 @@
       '</tr></thead><tbody>' + (body || '<tr><td class="empty" colspan="' + headers.length + '">' + (empty || "No records yet") + "</td></tr>") +
       "</tbody></table></div>";
   }
+  var executionView = window.createMissionExecution({view, api, notify, role, formatPlate});
+  var phaseLabels = {accept:"پذیرفته‌شده",start:"در مسیر محل کار",arrive:"در حال اجرا",
+    end_work:"آمادهٔ بازگشت",return:"در مسیر گاراژ",finish:"تکمیل‌شده"};
   function render(page) {
+    if (currentPage === "execution") executionView.unmount();
     var allowed = ["overview", ...grants];
     if (operator) allowed.push("marketplace", "profile", "units", "execution", "finance", "reports");
     if (role === "admin") allowed.push("users");
@@ -163,7 +167,7 @@
     var tasks = {
       overview: renderOverview, units: grants.includes("units") ? renderUnits : renderOwnUnit, jobs: renderJobs, schedule: renderSchedule,
       chat: renderChat, safety: renderSafety, marketplace: renderMarketplace, profile: renderProfile,
-      execution: renderExecution, finance: renderFinance, reports: renderReports, users: renderUsers
+      execution: executionView.mount, finance: renderFinance, reports: renderReports, users: renderUsers
     };
     Promise.resolve(tasks[page]()).catch(function (error) {
       if (currentPage === page) view.innerHTML = '<div class="empty-state"><strong>Could not load this section</strong><p>' + esc(error.message) + "</p></div>";
@@ -173,16 +177,16 @@
     return Promise.all([api("/api/overview"), operator ? api("/api/marketplace") : []]).then(function ([data, offers]) {
       if (currentPage !== "overview") return;
       var active = data.active_jobs.map(function (item) {
-        return '<article class="mission-banner"><span class="state in_progress">در حال اجرا</span> <bdi>J-'+item.id+'</bdi>'+
+        return '<article class="mission-banner"><span class="state in_progress">'+esc(phaseLabels[item.phase] || "در انتظار پذیرش")+'</span> <bdi>J-'+item.id+'</bdi>'+
           '<h3>'+esc(item.customer)+'</h3><p>'+esc(item.site)+' · '+esc(item.kind)+' · '+item.tons+' تن</p>'+
           '<p>'+esc(item.scope)+'</p><p>اپراتور: '+esc(item.manager)+' · '+esc(formatPlate(item.plate))+'</p>'+
           (item.started_at ? '<small>شروع: <bdi>'+esc(item.started_at)+'</bdi></small>' : '')+
-          (operator || grants.includes("execution") ? '<div><button class="small-action" data-go="execution">مشاهدهٔ اجرا</button></div>' : '')+'</article>';
+          (operator || grants.includes("execution") ? '<div><button class="small-action" data-go="execution" data-open-mission="'+item.id+'">مشاهدهٔ اجرا</button></div>' : '')+'</article>';
       }).join("");
       var recent = data.recent_jobs.map(function (item) {
         return '<li><bdi>J-'+item.id+'</bdi> · '+esc(item.customer)+' · <bdi>'+esc((item.finished_at || "").slice(0, 10) || "—")+'</bdi></li>';
       }).join("");
-      view.innerHTML = '<section class="card"><h2>مأموریت‌های در حال اجرا</h2>'+
+      view.innerHTML = '<section class="card"><h2>مأموریت‌های فعال</h2>'+
         (active || '<p class="muted">مأموریت فعالی وجود ندارد.</p>')+'</section>'+
         '<section class="card"><h2>دو مأموریت قبلی</h2>'+
         (recent ? '<ul class="mission-history">'+recent+'</ul>' : '<p class="muted">هنوز مأموریت پایان‌یافته‌ای وجود ندارد.</p>')+'</section>'+
@@ -243,7 +247,7 @@
   function marketplaceSection(offers) {
       marketplaceSignature=offers.map(function (item) { return item.id; }).join(",");
       var cards = offers.map(function (item) {
-        return '<article class="mission-offer"><div class="offer-top"><span class="state issued">ابلاغ‌شده</span><strong>J-'+item.id+'</strong></div><h3>'+esc(item.customer)+'</h3><p>'+esc(item.site)+' · '+esc(item.scope)+'</p><div class="offer-details"><span>'+item.tons+' تن · '+esc(item.kind)+'</span><span>اولویت '+item.priority+'/5</span></div><button class="primary-button" data-claim="'+item.id+'">Select and start</button></article>';
+        return '<article class="mission-offer"><div class="offer-top"><span class="state issued">ابلاغ‌شده</span><strong>J-'+item.id+'</strong></div><h3>'+esc(item.customer)+'</h3><p>'+esc(item.site)+' · '+esc(item.scope)+'</p><div class="offer-details"><span>'+item.tons+' تن · '+esc(item.kind)+'</span><span>اولویت '+item.priority+'/5</span></div><button class="primary-button" data-claim="'+item.id+'">Accept mission</button></article>';
       }).join("");
       return '<section class="card"><div class="card-heading"><div><h2>Available missions</h2><p>فقط مأموریت‌هایی نمایش داده می‌شوند که با ظرفیت پروفایل شما سازگارند.</p></div></div><div class="offer-grid">'+(cards||'<div class="empty-state"><strong>No eligible missions are available right now.</strong></div>')+'</div></section>';
   }
@@ -353,24 +357,6 @@
         '</section><section class="card" id="candidates"><div class="card-heading"><div><h2>Unit suggestions</h2><p>Review unit notes before assignment</p></div></div><p class="muted">Choose Find units on a mission.</p></section>';
     });
   }
-  function renderExecution() {
-    return Promise.all([api("/api/execution-jobs"),api("/api/execution")]).then(function (data) {
-      var active = data[0].filter(function (j) { return ["assigned","in_progress"].includes(j.state); });
-      var rows = data[1].map(function (e) {
-        return '<tr><td>J-'+e.job_id+'</td><td>'+esc(e.manager)+'</td><td>'+esc(e.plate)+'</td><td>'+esc(e.event)+'</td>'+
-          '<td><span class="state '+e.state+'">'+e.state+'</span></td><td>'+esc(e.note)+'</td><td>'+esc(e.created_at)+'</td></tr>';
-      }).join("");
-      var opts = active.map(function (j) { return '<option value="'+j.id+'">J-'+j.id+' · '+esc(j.customer)+' · '+j.state+'</option>'; }).join("");
-      view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Update mission</h2><p>Start, report progress, or finish</p></div></div>'+
-        '<form class="form-grid" id="execution-form"><label>Mission<select name="job_id" required>'+opts+'</select></label>'+
-        '<label>Action<select name="action"><option value="start">Start work</option><option value="update">Progress update</option><option value="finish">Finish and post finance</option></select></label>'+
-        '<label class="minutes-field" hidden>Work minutes<input name="minutes" type="number" min="1"></label>'+
-        '<label class="amount-field" hidden>Amount (IRR)<input name="amount_irr" type="number" min="0"></label>'+
-        '<label class="wide">Report / notes<input name="note" required></label><button class="primary-button">Save update</button></form></section>'+
-        '<section class="card"><div class="card-heading"><div><h2>Execution log</h2><p>Time-stamped field reports</p></div></div>'+
-        table(["Job","Manager","Plate","Event","Status","Report","Time"],rows,"No execution updates")+"</section>";
-    });
-  }
   function renderFinance(unitId) {
     var globalLedger = grants.includes("finance");
     return Promise.all([api("/api/finance"),globalLedger ? api("/api/finance-units") : []]).then(function (data) {
@@ -475,10 +461,6 @@
       } else {
         task = api("/api/jobs",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Mission request created."); return renderJobs(); });
       }
-    } else if (form.id === "execution-form") {
-      data.job_id = Number(data.job_id);
-      if (data.action === "finish") { data.minutes = Number(data.minutes); data.amount_irr = Number(data.amount_irr); }
-      task = api("/api/execution",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Execution update saved."); return renderExecution(); });
     } else if (form.id === "report-form") {
       var [scope, dataset] = data.dataset.split(":");
       var query = new URLSearchParams({scope:scope,dataset:dataset});
@@ -526,19 +508,15 @@
         setPlate(form,three+" ع "+two+" ایران42");
       }
     }
-    if (event.target.name === "action" && document.querySelector("#execution-form")) {
-      var finish = event.target.value === "finish";
-      view.querySelector(".minutes-field").hidden = !finish;
-      view.querySelector(".amount-field").hidden = !finish;
-      view.querySelector('[name="minutes"]').required = finish;
-      view.querySelector('[name="amount_irr"]').required = finish;
-    }
   });
   view.addEventListener("click", function (event) {
     var button = event.target.closest("button");
     if (!button) return;
     var task;
-    if (button.dataset.go) return render(button.dataset.go);
+    if (button.dataset.go) {
+      if (button.dataset.openMission) executionView.prepare(Number(button.dataset.openMission));
+      return render(button.dataset.go);
+    }
     if (button.dataset.safetySave) {
       var safetyId=button.dataset.safetySave;
       task=api("/api/safety",{method:"POST",body:JSON.stringify({job_id:Number(safetyId),status:view.querySelector('[data-safety-status="'+safetyId+'"]').value,note:view.querySelector('[data-safety-note="'+safetyId+'"]').value})})
@@ -551,7 +529,7 @@
     } else if (button.dataset.claim) {
       button.disabled = true;
       task = api("/api/claim",{method:"POST",body:JSON.stringify({job_id:Number(button.dataset.claim)})})
-        .then(function () { notify("مأموریت انتخاب و فعال شد."); render("overview"); })
+        .then(function () { notify("مأموریت پذیرفته شد."); executionView.prepare(Number(button.dataset.claim)); render("execution"); })
         .finally(function () { button.disabled = false; });
     } else if (button.dataset.loadFinance) {
       var selectedUnit = document.querySelector('#finance-unit-form [name="unit_id"]').value;

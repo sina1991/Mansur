@@ -1,6 +1,7 @@
 from .auth import normalize_mobile
+from .execution import mission_list
 from .reports import report, select
-from .storage import DomainError, one, rows
+from .storage import DomainError, one
 from .units import edit
 
 
@@ -60,20 +61,11 @@ def visible_report(db, user, dataset, filters=None, scope="own"):
 
 def overview(db, user):
     global_jobs = user["role"] != "operator" and "jobs" in user["permissions"]
-    owned_jobs, params = own_job_ids(user)
-    condition = "" if global_jobs else f" AND j.id IN ({owned_jobs})"
-    if global_jobs:
-        params = ()
-    active = rows(db, f"""
-        SELECT j.id, j.customer, j.site, j.kind, j.tons, j.scope, a.manager, a.plate,
-               (SELECT MAX(created_at) FROM execution_updates WHERE job_id=j.id AND event='start') AS started_at
-        FROM jobs j JOIN assignments a ON a.job_id=j.id
-        WHERE j.state='in_progress'{condition} ORDER BY started_at DESC, j.id DESC
-    """, *params)
-    recent = rows(db, f"""
-        SELECT j.id, j.customer, MAX(e.created_at) AS finished_at
-        FROM jobs j LEFT JOIN execution_updates e ON e.job_id=j.id AND e.event='finish'
-        WHERE j.state='completed'{condition}
-        GROUP BY j.id ORDER BY finished_at DESC, MAX(e.id) DESC, j.id DESC LIMIT 2
-    """, *params)
-    return {"active_jobs": active, "recent_jobs": recent}
+    missions = mission_list(db, None if global_jobs else own_job_ids(user))
+    active = [item for item in missions if item["state"] != "completed"]
+    recent = [item for item in missions if item["state"] == "completed"][:2]
+    fields = ("id", "customer", "site", "kind", "tons", "scope", "manager", "plate", "phase", "started_at", "finished_at")
+    return {
+        "active_jobs": [{key: item[key] for key in fields} for item in active],
+        "recent_jobs": [{key: item[key] for key in fields} for item in recent],
+    }

@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import access, auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, units
+from . import access, auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, tracking, units
 from .storage import DomainError, database, rows
 import sqlite3
 
@@ -23,6 +23,14 @@ STYLE = Path(__file__).resolve().parent.parent / "web" / "style.css"
 DASHBOARD = Path(__file__).resolve().parent.parent / "web" / "dashboard.html"
 SCRIPT = Path(__file__).resolve().parent.parent / "web" / "dashboard.js"
 ASSETS = Path(__file__).resolve().parent.parent / "web" / "assets"
+TRACK_PAGE = PAGE.with_name("track.html")
+EXTRA_STATIC = {
+    "/track.js": ("track.js", "text/javascript; charset=utf-8"),
+    "/execution.js": ("execution.js", "text/javascript; charset=utf-8"),
+    "/vendor/leaflet.js": ("vendor/leaflet/dist/leaflet.js", "text/javascript; charset=utf-8"),
+    "/vendor/leaflet.css": ("vendor/leaflet/dist/leaflet.css", "text/css; charset=utf-8"),
+    "/vendor/qrcode.js": ("vendor/qr/qrcode.js", "text/javascript; charset=utf-8"),
+}
 
 
 def render_page(user=None, message=None, register_mode=False, csrf="", base_path=""):
@@ -49,6 +57,9 @@ def render_dashboard(user, csrf, base_path=""):
     template = template.replace("{{csrf}}", html.escape(csrf, quote=True))
     template = template.replace('href="/style.css"', f'href="{base_path}/style.css"')
     template = template.replace('src="/dashboard.js"', f'src="{base_path}/dashboard.js"')
+    for path in EXTRA_STATIC:
+        template = template.replace(f'src="{path}"', f'src="{base_path}{path}"')
+        template = template.replace(f'href="{path}"', f'href="{base_path}{path}"')
     template = template.replace('action="/logout"', f'action="{base_path}/logout"')
     template = template.replace('<body class="dashboard-body">', '<body class="dashboard-body" data-user="' + html.escape(user["name"], quote=True) + '" data-role="' + html.escape(user.get("role", "operator"), quote=True) + '" data-access="' + html.escape(json.dumps(user["permissions"]), quote=True) + '">')
     return template.encode("utf-8")
@@ -85,7 +96,7 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
             self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.send_header("Cache-Control", "no-store")
             for name, value in extra_headers:
                 self.send_header(name, value)
@@ -112,6 +123,17 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
         def do_GET(self):
             request_path = urlsplit(self.path).path
             path = request_path.removeprefix(base_path) if base_path and request_path.startswith(base_path) else request_path
+            if path == "/track":
+                template = TRACK_PAGE.read_text(encoding="utf-8")
+                template = template.replace('href="/style.css"', f'href="{base_path}/style.css"')
+                template = template.replace('src="/track.js"', f'src="{base_path}/track.js"')
+                self.send(200, template.encode("utf-8"), "text/html; charset=utf-8",
+                          (("Permissions-Policy", "geolocation=(self)"),))
+                return
+            if path in EXTRA_STATIC:
+                filename, content_type = EXTRA_STATIC[path]
+                self.send(200, (PAGE.parent / filename).read_bytes(), content_type)
+                return
             if path in {"/style.css", "/dashboard.js"} or path.startswith("/assets/"):
                 try:
                     if path == "/style.css":
@@ -169,6 +191,18 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             if not all(permission in user["permissions"] for permission in permissions):
                 raise AccessDenied("مدیر سیستم هنوز دسترسی این بخش را فعال نکرده است.")
 
+        def execution_scope(self, user):
+            if user["role"] == "operator":
+                return profiles.own_job_ids(user)
+            self.require_permissions(user, "execution")
+            return None
+
+        def require_execution_job(self, db, user, job_id):
+            scope = self.execution_scope(user)
+            query, args = scope or ("SELECT job_id FROM assignments", ())
+            if not db.execute(f"SELECT 1 FROM ({query}) WHERE job_id=?", (*args, job_id)).fetchone():
+                raise AccessDenied("این مأموریت در محدودهٔ دسترسی شما نیست.")
+
         def do_GET_api(self, path, query, db, user):
             if path == "/api/overview":
                 self.json_response(200, profiles.overview(db, user))
@@ -187,16 +221,23 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             elif path == "/api/schedule":
                 self.require_permissions(user, "schedule")
                 self.json_response(200, scheduling.queue(db))
-            elif path in {"/api/execution", "/api/execution-jobs"}:
-                dataset = "execution" if path == "/api/execution" else "jobs"
-                if "execution" in user["permissions"]:
-                    result = reports.report(db, dataset)
-                elif user.get("profile_unit_id"):
-                    result = profiles.visible_report(db, user, dataset, scope="own")
+            elif path == "/api/execution-jobs":
+                missions = execution.mission_list(db, self.execution_scope(user))
+                self.json_response(200, {"missions": missions, "stages": execution.STAGES,
+                                         "stale_after": tracking.STALE_SECONDS})
+            elif path == "/api/execution" and "job_id" in query:
+                job_id = int(query["job_id"][0])
+                self.require_execution_job(db, user, job_id)
+                detail = execution.status(db, job_id)
+                if user["role"] != "admin":
+                    detail["job"].pop("gps_source_url", None)
+                detail["tracking"] = tracking.status(db, job_id, include_invite=user["role"] in {"operator", "admin"})
+                self.json_response(200, detail)
+            elif path == "/api/execution":
+                if self.execution_scope(user) is None:
+                    result = reports.report(db, "execution")
                 else:
-                    raise AccessDenied("دسترسی به اجرای مأموریت فعال نیست.")
-                if dataset == "jobs":
-                    result = [record for record in result if record["state"] in {"assigned", "in_progress"}]
+                    result = profiles.visible_report(db, user, "execution", scope="own")
                 self.json_response(200, result)
             elif path == "/api/finance-units":
                 self.require_permissions(user, "finance")
@@ -297,25 +338,26 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                 else:
                     raise DomainError("عملیات نوبت‌دهی نامعتبر است.")
             elif path == "/api/execution":
-                action = data.get("action")
+                self.require_role(user, "operator")
                 job_id = int(data["job_id"])
-                if "execution" not in user["permissions"]:
-                    owned_jobs, params = profiles.own_job_ids(user)
-                    if not db.execute(f"SELECT 1 FROM ({owned_jobs}) WHERE job_id = ?", (*params, job_id)).fetchone():
-                        raise AccessDenied("این مأموریت به پروفایل شما تخصیص داده نشده است.")
-                if action == "start":
-                    result = execution.start(db, job_id, data.get("note", "شروع مأموریت"))
-                elif action == "update":
-                    result = execution.update(db, job_id, data["note"])
-                elif action == "finish":
-                    result = execution.finish(db, job_id, int(data["minutes"]),
-                                              int(data["amount_irr"]), data["note"])
-                    finance.post(db, job_id)
+                self.require_execution_job(db, user, job_id)
+                action = data["action"]
+                result = execution.transition(db, job_id, "progress" if action == "update" else action,
+                                              data.get("note", ""), data.get("amount_irr"))
+            elif path == "/api/execution-tracking":
+                job_id = int(data["job_id"])
+                self.require_execution_job(db, user, job_id)
+                if data["action"] == "invite":
+                    self.require_role(user, "operator", "admin")
+                    result = tracking.issue_invite(db, job_id)
+                elif data["action"] == "source":
+                    self.require_role(user, "admin")
+                    result = tracking.set_source(db, job_id, data["url"])
                 else:
-                    raise DomainError("عملیات اجرا نامعتبر است.")
+                    raise DomainError("عملیات ردیابی معتبر نیست.")
             elif path == "/api/claim":
                 self.require_role(user, "operator")
-                result = scheduling.claim_and_start(db, int(data["job_id"]), user)
+                result = scheduling.claim(db, int(data["job_id"]), user)
             elif path == "/api/demo/seed":
                 self.require_role(user, "admin")
                 result = demo.seed(db)
@@ -329,12 +371,30 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
         def do_POST(self):
             request_path = urlsplit(self.path).path
             path = request_path.removeprefix(base_path) if base_path and request_path.startswith(base_path) else request_path
-            if path not in {"/auth", "/logout"} and not path.startswith("/api/"):
+            if path not in {"/auth", "/logout", "/track-api"} and not path.startswith("/api/"):
                 self.send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             length = int(self.headers.get("Content-Length", "0"))
-            if length > 16_384:
+            if not 0 <= length <= 16_384:
                 self.send(413, b"Request too large", "text/plain; charset=utf-8")
+                return
+            if path == "/track-api":
+                if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                    self.json_response(415, {"error": "درخواست باید JSON باشد."})
+                    return
+                try:
+                    data = json.loads(self.rfile.read(length))
+                    if not isinstance(data, dict):
+                        raise DomainError("درخواست موقعیت معتبر نیست.")
+                    auth_header = self.headers.get("Authorization", "")
+                    token = auth_header.removeprefix("Bearer ") if auth_header.startswith("Bearer ") else ""
+                    with database(db_path) as db:
+                        result = tracking.phone_request(db, int(data["job_id"]), data["action"], token, data)
+                    self.json_response(200, result)
+                except tracking.TrackingDenied as error:
+                    self.json_response(403, {"error": str(error)})
+                except (DomainError, TypeError, ValueError, KeyError, OverflowError, sqlite3.Error) as error:
+                    self.json_response(400, {"error": str(error)})
                 return
             cookie = self.cookies()
             csrf = cookie.get(COOKIE_CSRF, "")

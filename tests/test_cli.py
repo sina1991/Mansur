@@ -53,6 +53,7 @@ class MansurCLI(unittest.TestCase):
         self.assertEqual([str(row["id"]) for row in self.cli("-schedule", "-queue")], [second, first])
         self.assertEqual(self.cli("-schedule", "-propose", "--job-id", first)[0]["notes"], "فقط صبح")
         self.cli("-schedule", "-assign", "--job-id", first, "--unit-id", "1")
+        self.cli("-execution", "-accept", "--job-id", first)
         self.cli("-execution", "-start", "--job-id", first)
         self.cli("-unit", "-deactivate", "--id", "1", "--reason", "پایان همکاری")
         self.add_unit("علی", "12 الف 345 ایران 67")
@@ -60,7 +61,10 @@ class MansurCLI(unittest.TestCase):
         self.cli("-unit", "-activate", "--id", "1", error="active unit 2")
         self.assertEqual(self.cli("-schedule", "-propose", "--job-id", second), [])
         self.cli("-schedule", "-assign", "--job-id", second, "--unit-id", "2", error="unavailable")
-        self.cli("-execution", "-finish", "--job-id", first, "--minutes", "120",
+        self.cli("-execution", "-arrive", "--job-id", first)
+        self.cli("-execution", "-end-work", "--job-id", first)
+        self.cli("-execution", "-return", "--job-id", first)
+        self.cli("-execution", "-finish", "--job-id", first,
                  "--amount-irr", "500", "--note", "پایان")
         self.cli("-finance", "-post", "--job-id", first)
         self.assertEqual(self.cli("-finance", "-statement", "--id", "1")["balance_irr"], 500)

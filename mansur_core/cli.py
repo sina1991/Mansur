@@ -4,7 +4,7 @@ import os
 import sqlite3
 import sys
 
-from . import access, auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, units
+from . import access, auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, tracking, units
 from .storage import DomainError, database, one
 from .web import serve as serve_web
 
@@ -26,11 +26,6 @@ def nonempty(value):
 
 ID = integer(1)
 TEXT = nonempty
-
-
-def finish_and_post(db, **fields):
-    completion = execution.finish(db, **fields)
-    return {"completion": completion, "ledger": finance.post(db, fields["job_id"])}
 
 
 def claim_for_user(db, job_id, user_id):
@@ -124,11 +119,16 @@ def parser():
             "assign": (scheduling.assign, ("job_id", ID), ("unit_id", ID)),
         },
         "execution": {
-            "start": (execution.start, ("job_id", ID), ("note", TEXT, "Started")),
+            "accept": (lambda db, job_id: execution.transition(db, job_id, "accept"), ("job_id", ID)),
+            "start": (execution.start, ("job_id", ID), ("note", str, "")),
+            "arrive": (lambda db, job_id: execution.transition(db, job_id, "arrive"), ("job_id", ID)),
+            "end-work": (lambda db, job_id: execution.transition(db, job_id, "end_work"), ("job_id", ID)),
+            "return": (lambda db, job_id: execution.transition(db, job_id, "return"), ("job_id", ID)),
             "update": (execution.update, ("job_id", ID), ("note", TEXT)),
-            "finish": (finish_and_post, ("job_id", ID), ("minutes", ID),
-                       ("amount_irr", integer(0)), ("note", TEXT)),
+            "finish": (execution.finish, ("job_id", ID), ("amount_irr", integer(0), 0), ("note", str, "")),
             "status": (execution.status, ("job_id", ID)),
+            "list": (execution.mission_list,),
+            "gps-source": (tracking.set_source, ("job_id", ID), ("url", str)),
         },
         "finance": {
             "post": (finance.post, ("job_id", ID)),

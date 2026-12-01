@@ -1,4 +1,4 @@
-from .execution import start
+from .execution import start, transition
 from .job import require
 from .storage import document, one, rows
 
@@ -51,6 +51,7 @@ def claim(db, job_id, user):
         (job_id, unit_id, resource["manager"], resource["plate"], resource["plate_key"], user["id"]),
     )
     db.execute("UPDATE jobs SET state = 'assigned' WHERE id = ?", (job_id,))
+    transition(db, job_id, "accept")
     return document(db, job_id, "dispatch", {
         "mission_id": job_id, "site": job["site"], "scope": job["scope"],
         "unit": resource, "operator": user["name"],
@@ -59,4 +60,4 @@ def claim(db, job_id, user):
 
 def claim_and_start(db, job_id, user):
     claim(db, job_id, user)
-    return start(db, job_id, "اپراتور مأموریت را انتخاب و شروع کرد.")
+    return start(db, job_id, "اپراتور حرکت از گاراژ را آغاز کرد.")
