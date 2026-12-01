@@ -1,0 +1,53 @@
+import json
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+
+class DomainError(Exception):
+    pass
+
+
+@contextmanager
+def database(path):
+    path = Path(path).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version == 0:
+            legacy = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'operators'"
+            ).fetchone()
+            if legacy:
+                raise DomainError("Legacy prototype database. Use a new --db path; the original database is preserved.")
+            schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+            db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nPRAGMA user_version = 1;\nCOMMIT;")
+        elif version != 1:
+            raise DomainError(f"Unsupported database version {version}.")
+        db.execute("BEGIN IMMEDIATE")
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
+def rows(db, sql, *params):
+    return [dict(row) for row in db.execute(sql, params)]
+
+
+def one(db, sql, *params):
+    row = db.execute(sql, params).fetchone()
+    if row is None:
+        raise DomainError("Record not found or resource unavailable.")
+    return dict(row)
+
+
+def document(db, job_id, kind, body):
+    db.execute(
+        "INSERT INTO documents(job_id, kind, body) VALUES (?, ?, ?)",
+        (job_id, kind, json.dumps(body, ensure_ascii=False)),
+    )
+    return {"job_id": job_id, "kind": kind, "body": body}
