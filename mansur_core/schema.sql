@@ -92,3 +92,21 @@ FROM execution_updates e JOIN assignments a ON a.job_id = e.job_id;
 CREATE VIEW IF NOT EXISTS finance_report AS
 SELECT l.*, a.manager, a.plate, a.plate_key
 FROM ledger l JOIN assignments a ON a.job_id = l.job_id;
+
+
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    mobile TEXT NOT NULL UNIQUE,
+    password_salt TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS web_sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS web_sessions_expiry ON web_sessions(expires_at);

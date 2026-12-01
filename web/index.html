@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Mansur | ورود</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="shell">
+    <aside class="brand">
+      <a class="brand-mark" href="/" aria-label="منصور">م</a>
+      <div>
+        <p class="eyebrow">سامانه مدیریت ناوگان</p>
+        <h1>Mansur</h1>
+        <p class="brand-copy">مدیریت مأموریت‌های جرثقیل، از ثبت درخواست تا پایان کار.</p>
+      </div>
+      <div class="machine" aria-hidden="true">
+        <span class="mast"></span><span class="boom"></span><span class="cable"></span>
+        <span class="hook"></span><span class="body"></span><span class="wheel one"></span><span class="wheel two"></span>
+      </div>
+      <p class="version">مدیریت یکپارچه و قابل توسعه</p>
+    </aside>
+    <section class="panel">
+      <header class="topline">
+        <span class="secure"><i></i> دسترسی امن</span>
+        <span class="locale">FA <b>⌄</b></span>
+      </header>
+      <div id="auth" class="auth">
+        <div class="tabs" role="tablist">
+          <button class="tab active" type="button" data-mode="login">ورود</button>
+          <button class="tab" type="button" data-mode="register">ایجاد حساب</button>
+        </div>
+        <div id="notice" class="notice" role="status" hidden></div>
+        <form method="post" action="/auth" id="auth-form">
+          <input type="hidden" name="csrf" value="{{csrf}}">
+          <input type="hidden" name="mode" id="mode" value="login">
+          <label id="name-wrap" hidden>نام و نام خانوادگی
+            <input name="name" autocomplete="name" placeholder="نام کامل">
+          </label>
+          <label id="login-wrap">ایمیل یا شماره موبایل
+            <input name="login" autocomplete="username" placeholder="name@example.com یا 0912..." required>
+          </label>
+          <label id="email-wrap" hidden>ایمیل
+            <input name="email" type="email" autocomplete="email" placeholder="name@example.com">
+          </label>
+          <label id="mobile-wrap" hidden>شماره موبایل
+            <input name="mobile" type="tel" autocomplete="tel" placeholder="0912 000 0000">
+          </label>
+          <label>گذرواژه
+            <span class="password-field">
+              <input name="password" type="password" autocomplete="current-password" minlength="12" required>
+              <button class="show-password" type="button" aria-label="نمایش گذرواژه">◉</button>
+            </span>
+          </label>
+          <p class="hint" id="password-hint" hidden>حداقل ۱۲ نویسه</p>
+          <button class="submit" type="submit" id="submit">ورود به حساب <span>←</span></button>
+        </form>
+        <p class="terms">با ادامه، شرایط استفاده و حریم خصوصی Mansur را می‌پذیرید.</p>
+      </div>
+      <div id="home" class="home" hidden>
+        <div class="avatar">م</div>
+        <p class="eyebrow">ورود موفق</p>
+        <h2>خوش آمدید، <span id="user-name"></span></h2>
+        <p class="home-copy">حساب شما ساخته شد. بخش‌های مدیریت ناوگان و مأموریت در ادامهٔ توسعهٔ داشبورد اضافه می‌شوند.</p>
+        <div class="profile-card"><span>ایمیل</span><strong id="user-email"></strong><span>موبایل</span><strong id="user-mobile"></strong></div>
+        <form action="/logout" method="post">
+          <input type="hidden" name="csrf" value="{{csrf}}">
+          <button class="submit secondary" type="submit">خروج از حساب</button>
+        </form>
+      </div>
+      <footer>© ۲۰۲۶ Mansur <span>نسخهٔ اولیهٔ داشبورد</span></footer>
+    </section>
+  </main>
+  <script>
+    const tabs = document.querySelectorAll(".tab");
+    const form = document.querySelector("#auth-form");
+    const mode = document.querySelector("#mode");
+    const nameWrap = document.querySelector("#name-wrap");
+    const mobileWrap = document.querySelector("#mobile-wrap");
+    const mobileInput = mobileWrap.querySelector("input");
+    const emailWrap = document.querySelector("#email-wrap");
+    const emailInput = emailWrap.querySelector("input");
+    const loginWrap = document.querySelector("#login-wrap");
+    const loginInput = loginWrap.querySelector("input");
+    const nameInput = nameWrap.querySelector("input");
+    const password = form.querySelector('[name="password"]');
+    const hint = document.querySelector("#password-hint");
+    const submit = document.querySelector("#submit");
+    function setMode(next) {
+      mode.value = next;
+      const registering = next === "register";
+      tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.mode === next));
+      nameWrap.hidden = !registering;
+      mobileWrap.hidden = !registering;
+      emailWrap.hidden = !registering;
+      loginWrap.hidden = registering;
+      nameInput.required = registering;
+      mobileInput.required = registering;
+      emailInput.required = registering;
+      loginInput.required = !registering;
+      password.autocomplete = registering ? "new-password" : "current-password";
+      hint.hidden = !registering;
+      submit.innerHTML = registering ? 'ساخت حساب کاربری <span>←</span>' : 'ورود به حساب <span>←</span>';
+    }
+    tabs.forEach(tab => tab.addEventListener("click", () => setMode(tab.dataset.mode)));
+    document.querySelector(".show-password").addEventListener("click", event => {
+      password.type = password.type === "password" ? "text" : "password";
+      event.currentTarget.setAttribute("aria-pressed", password.type === "text");
+    });
+    const user = {{user_json}};
+    if (user) {
+      document.querySelector("#auth").hidden = true;
+      document.querySelector("#home").hidden = false;
+      document.querySelector("#user-name").textContent = user.name;
+      document.querySelector("#user-email").textContent = user.email;
+      document.querySelector("#user-mobile").textContent = user.mobile;
+    }
+    const message = {{message_json}};
+    if (message) {
+      const notice = document.querySelector("#notice");
+      notice.textContent = message;
+      notice.hidden = false;
+      notice.classList.add("error");
+    }
+    if ({{register_mode}}) setMode("register");
+  </script>
+</body>
+</html>
