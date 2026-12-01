@@ -1,11 +1,26 @@
 import json
+import math
 from .storage import DomainError, document, one, rows
 
 
-def add(db, customer, site, kind, tons, scope, priority):
+UNSET = object()
+
+
+def site_coordinates(latitude, longitude):
+    if latitude is None and longitude is None:
+        return None, None
+    for value, limit in ((latitude, 90), (longitude, 180)):
+        if type(value) not in (float, int) or not -limit <= value <= limit or not math.isfinite(value):
+            raise DomainError("عرض و طول جغرافیایی محل اجرا باید با هم و معتبر باشند.")
+    return latitude, longitude
+
+
+def add(db, customer, site, kind, tons, scope, priority, site_latitude=None, site_longitude=None):
+    latitude, longitude = site_coordinates(site_latitude, site_longitude)
     cursor = db.execute(
-        "INSERT INTO jobs(customer, site, kind, tons, scope, priority) VALUES (?, ?, ?, ?, ?, ?)",
-        (customer, site, kind, tons, scope, priority),
+        """INSERT INTO jobs(customer, site, kind, tons, scope, priority, site_latitude, site_longitude)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (customer, site, kind, tons, scope, priority, latitude, longitude),
     )
     return get(db, cursor.lastrowid)
 
@@ -14,7 +29,8 @@ def get(db, job_id):
     return one(db, "SELECT * FROM jobs WHERE id = ?", job_id)
 
 
-def edit(db, job_id, customer=None, site=None, kind=None, tons=None, scope=None, priority=None):
+def edit(db, job_id, customer=None, site=None, kind=None, tons=None, scope=None, priority=None,
+         site_latitude=UNSET, site_longitude=UNSET, clear_site_coordinates=False):
     current = get(db, job_id)
     if current["state"] != "requested":
         raise DomainError("Only unissued mission requests can be edited.")
@@ -22,6 +38,11 @@ def edit(db, job_id, customer=None, site=None, kind=None, tons=None, scope=None,
         "customer": customer, "site": site, "kind": kind,
         "tons": tons, "scope": scope, "priority": priority,
     }.items() if value is not None}
+    if clear_site_coordinates:
+        changes.update(site_latitude=None, site_longitude=None)
+    elif site_latitude is not UNSET or site_longitude is not UNSET:
+        latitude, longitude = site_coordinates(site_latitude, site_longitude)
+        changes.update(site_latitude=latitude, site_longitude=longitude)
     if not changes:
         raise DomainError("Supply at least one field to edit.")
     before = {name: current[name] for name in changes}

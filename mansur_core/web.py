@@ -3,9 +3,11 @@ import html
 import http.cookies
 import json
 import secrets
+import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import access, auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, tracking, units
 from .storage import DomainError, database, rows
@@ -26,6 +28,7 @@ ASSETS = Path(__file__).resolve().parent.parent / "web" / "assets"
 TRACK_PAGE = PAGE.with_name("track.html")
 EXTRA_STATIC = {
     "/track.js": ("track.js", "text/javascript; charset=utf-8"),
+    "/mission-map.js": ("mission-map.js", "text/javascript; charset=utf-8"),
     "/execution.js": ("execution.js", "text/javascript; charset=utf-8"),
     "/vendor/leaflet.js": ("vendor/leaflet/dist/leaflet.js", "text/javascript; charset=utf-8"),
     "/vendor/leaflet.css": ("vendor/leaflet/dist/leaflet.css", "text/css; charset=utf-8"),
@@ -57,19 +60,20 @@ def render_dashboard(user, csrf, base_path=""):
     template = template.replace("{{csrf}}", html.escape(csrf, quote=True))
     template = template.replace('href="/style.css"', f'href="{base_path}/style.css"')
     template = template.replace('src="/dashboard.js"', f'src="{base_path}/dashboard.js"')
+    template = template.replace('"/map-assets/', f'"{base_path}/map-assets/')
     for path in EXTRA_STATIC:
         template = template.replace(f'src="{path}"', f'src="{base_path}{path}"')
         template = template.replace(f'href="{path}"', f'href="{base_path}{path}"')
     template = template.replace('action="/logout"', f'action="{base_path}/logout"')
-    template = template.replace('<body class="dashboard-body">', '<body class="dashboard-body" data-user="' + html.escape(user["name"], quote=True) + '" data-role="' + html.escape(user.get("role", "operator"), quote=True) + '" data-access="' + html.escape(json.dumps(user["permissions"]), quote=True) + '">')
+    template = template.replace('<body class="dashboard-body lang-fa">', '<body class="dashboard-body lang-fa" data-user="' + html.escape(user["name"], quote=True) + '" data-role="' + html.escape(user.get("role", "operator"), quote=True) + '" data-access="' + html.escape(json.dumps(user["permissions"]), quote=True) + '">')
     return template.encode("utf-8")
 
 
 def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_path=""):
     if db_path is None:
-        import os
         db_path = os.environ.get("MANSUR_DB", "~/.local/share/mansur/units.sqlite3")
 
+    map_assets = Path(os.environ.get("MANSUR_MAP_DIR", PAGE.parent.parent / "data" / "map-assets")).expanduser().resolve()
     base_path = base_path.rstrip("/")
     if base_path and not base_path.startswith("/"):
         raise ValueError("Base path must start with slash.")
@@ -96,7 +100,7 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
             self.send_header("X-Frame-Options", "DENY")
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; worker-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.send_header("Cache-Control", "no-store")
             for name, value in extra_headers:
                 self.send_header(name, value)
@@ -120,9 +124,64 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             headers.append(("Set-Cookie", self.cookie_header(COOKIE_CSRF, csrf, http_only=False, max_age=3600)))
             self.send(200, render_page(user, message, register_mode, csrf, base_path), "text/html; charset=utf-8", headers)
 
+        def map_asset(self, path):
+            relative = unquote(path.removeprefix("/map-assets/"))
+            try:
+                candidate = (map_assets / relative).resolve()
+            except (OSError, ValueError, RuntimeError):
+                self.send(404, b"Map asset not found", "text/plain; charset=utf-8")
+                return
+            types = {".js": "text/javascript", ".css": "text/css", ".json": "application/json",
+                     ".png": "image/png", ".pbf": "application/x-protobuf", ".pmtiles": "application/octet-stream"}
+            if not candidate.is_relative_to(map_assets) or candidate.suffix not in types or not candidate.is_file():
+                self.send(404, b"Map asset not installed", "text/plain; charset=utf-8")
+                return
+            with candidate.open("rb") as handle:
+                stat = os.fstat(handle.fileno())
+                size = stat.st_size
+                start, end = 0, size - 1
+                etag = f'"{stat.st_mtime_ns:x}-{size:x}"'
+                request_range = self.headers.get("Range")
+                if request_range:
+                    match = re.fullmatch(r"bytes=(\d{1,18})-(\d{0,18})", request_range)
+                    if match:
+                        start = int(match[1])
+                        if match[2]:
+                            end = min(end, int(match[2]))
+                    if not match or start > end:
+                        self.send(416, b"", types[candidate.suffix], (("Content-Range", f"bytes */{size}"),))
+                        return
+                status = 206 if request_range else 200
+                if not request_range and self.headers.get("If-None-Match") == etag:
+                    self.send_response(304)
+                    self.send_header("ETag", etag)
+                    self.end_headers()
+                    return
+                self.send_response(status)
+                self.send_header("Content-Type", types[candidate.suffix])
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Accept-Ranges", "bytes")
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "public, max-age=3600" if candidate.suffix != ".pmtiles" else "no-cache")
+                remaining = end - start + 1
+                self.send_header("Content-Length", str(remaining))
+                if request_range:
+                    self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+                self.end_headers()
+                handle.seek(start)
+                try:
+                    while remaining and (chunk := handle.read(min(65536, remaining))):
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
         def do_GET(self):
             request_path = urlsplit(self.path).path
             path = request_path.removeprefix(base_path) if base_path and request_path.startswith(base_path) else request_path
+            if path.startswith("/map-assets/"):
+                self.map_asset(path)
+                return
             if path == "/track":
                 template = TRACK_PAGE.read_text(encoding="utf-8")
                 template = template.replace('href="/style.css"', f'href="{base_path}/style.css"')
@@ -225,6 +284,10 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                 missions = execution.mission_list(db, self.execution_scope(user))
                 self.json_response(200, {"missions": missions, "stages": execution.STAGES,
                                          "stale_after": tracking.STALE_SECONDS})
+            elif path == "/api/execution-route":
+                job_id = int(query.get("job_id", ["0"])[0])
+                self.require_execution_job(db, user, job_id)
+                self.json_response(200, tracking.route(db, job_id, int(query.get("after", ["0"])[0])))
             elif path == "/api/execution" and "job_id" in query:
                 job_id = int(query["job_id"][0])
                 self.require_execution_job(db, user, job_id)

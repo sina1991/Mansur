@@ -3,6 +3,8 @@ import json
 import os
 import sqlite3
 import sys
+import subprocess
+from pathlib import Path
 
 from . import access, auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, tracking, units
 from .storage import DomainError, database, one
@@ -83,13 +85,15 @@ def parser():
     specs = {
         "job": {
             "add": (job.add, ("customer", TEXT), ("site", TEXT), ("kind", TEXT),
-                    ("tons", ID), ("scope", TEXT), ("priority", integer(1, 5), 3)),
+                    ("tons", ID), ("scope", TEXT), ("priority", integer(1, 5), 3),
+                    ("site_latitude", float, None), ("site_longitude", float, None)),
             "issue": (job.issue, ("job_id", ID)),
             "claim": (claim_for_user, ("job_id", ID), ("user_id", ID)),
             "claim-start": (claim_and_start_for_user, ("job_id", ID), ("user_id", ID)),
             "edit": (job.edit, ("job_id", ID), ("customer", TEXT, None), ("site", TEXT, None),
                      ("kind", TEXT, None), ("tons", ID, None), ("scope", TEXT, None),
-                     ("priority", integer(1, 5), None)),
+                     ("priority", integer(1, 5), None), ("site_latitude", float, argparse.SUPPRESS),
+                     ("site_longitude", float, argparse.SUPPRESS)),
             "show": (job.show, ("job_id", ID, None)),
         },
         "unit": {
@@ -127,6 +131,7 @@ def parser():
             "update": (execution.update, ("job_id", ID), ("note", TEXT)),
             "finish": (execution.finish, ("job_id", ID), ("amount_irr", integer(0), 0), ("note", str, "")),
             "status": (execution.status, ("job_id", ID)),
+            "route": (tracking.route, ("job_id", ID)),
             "list": (execution.mission_list,),
             "gps-source": (tracking.set_source, ("job_id", ID), ("url", str)),
         },
@@ -165,6 +170,11 @@ def parser():
         },
         "web": {},
     }
+    maps = groups.add_parser("map", help="install the local Razavi Khorasan basemap")
+    setup = maps.add_subparsers(dest="action", required=True).add_parser("install")
+    setup.add_argument("--source", default="", help="Protomaps archive URL or local path")
+    setup.add_argument("--refresh", action="store_true", help="replace the installed map using a recent build")
+    setup.set_defaults(install_map=True)
     for group, commands in specs.items():
         if group == "web":
             actions = groups.add_parser("web", help="run the web dashboard").add_subparsers(dest="action", required=True)
@@ -191,6 +201,8 @@ def parser():
                 if name in {"from_date", "to_date"}:
                     flags.append("--" + name.split("_")[0])
                 command.add_argument(*flags, dest=name, **options)
+            if handler is job.edit:
+                command.add_argument("--clear-site-coordinates", action="store_true")
             if handler in {reports.report, reports.search, user_report}:
                 command.add_argument("--filter", dest="filters", action="append", metavar="FIELD=VALUE")
     return root
@@ -224,6 +236,9 @@ def main():
         serve_web(fields.get("host", "127.0.0.1"), fields.get("port", 45678), fields.get("db"),
                   not fields.get("insecure_http", False), fields.get("base_path", ""))
         return 0
+    if fields.get("install_map"):
+        script = Path(__file__).resolve().parent.parent / "scripts" / "install-regional-map.sh"
+        return subprocess.call(["bash", str(script), fields["source"], "refresh" if fields["refresh"] else ""])
     handler = fields.pop("handler")
     path = fields.pop("db")
     del fields["group"], fields["action"]

@@ -13,8 +13,53 @@
   var grants = JSON.parse(document.body.dataset.access || "[]");
   var operator = role === "operator";
   titles.users = "Users";
-  var lang = localStorage.getItem("mansur-language") || "fa";
+  var lang = localStorage.getItem("mansur-language") === "en" ? "en" : "fa";
   var fa = {
+    "View execution":"مشاهدهٔ اجرا","Previous two missions":"دو مأموریت قبلی","No finished missions yet.":"هنوز مأموریت پایان‌یافته‌ای وجود ندارد.",
+    "Operator name":"نام اپراتور","Unit contact number":"شمارهٔ تماس یونیت","Edit my unit ·":"ویرایش یونیت من ·",
+    "Crane type":"نوع جرثقیل","Notes":"توضیحات","Save unit profile":"ذخیرهٔ اطلاعات یونیت",
+    "User permissions":"دسترسی کاربران","Changes are saved immediately. Enable both Jobs and Issue mission document to allow issuing.":"تغییر هر گزینه فوراً ذخیره می‌شود. برای صدور سند، هر دو گزینهٔ «ماموریت‌ها» و «صدور سند مأموریت» را فعال کنید.",
+    "From customer request to dispatch":"از درخواست مشتری تا انتشار مأموریت","Hello! Enter the customer request. The sample values are ready to use.":"سلام! درخواست مشتری را وارد کنید؛ مقدارهای پیش‌فرض برای اجرای سریع آماده‌اند.",
+    "Project site":"محل پروژه","Create and publish":"ثبت و انتشار در صف اپراتورها","Prepare sample accounts and records":"آماده‌سازی حساب‌ها و رکوردهای نمونه",
+    "Only missions matching your crane capacity are shown.":"فقط مأموریت‌هایی نمایش داده می‌شوند که با ظرفیت پروفایل شما سازگارند.",
+    "Name":"نام","Capacity":"ظرفیت","Location":"محل","Assigned on":"تاریخ تخصیص","My mission history":"سوابق مأموریت‌های من",
+    "My execution reports":"گزارش‌های اجرای من","My financial history":"سوابق مالی من","No missions assigned to you yet.":"هنوز مأموریتی به شما تخصیص نیافته است.",
+    "No reports filed yet.":"هنوز گزارشی ثبت نشده است.","No financial history yet.":"هنوز سابقهٔ مالی ندارید.",
+    "Pending review":"در انتظار بررسی","Reviewed":"بررسی شد","Needs attention":"نیازمند پیگیری","Save":"ذخیره",
+    "Mission safety and documents":"ایمنی و اسناد مأموریت","Checklist items":"موارد بررسی","Note":"یادداشت",
+    "The default checklists are for the demo. Complete the required safety checks before actual work.":"چک‌لیست‌های پیش‌فرض نمایشی هستند و جای بررسی ایمنی واقعی را نمی‌گیرند.",
+    "No review form for issued missions yet.":"برای مأموریت ابلاغ‌شده‌ای برگهٔ بررسی ساخته نشده است.",
+    "Register a unit":"ثبت یونیت جدید","Manager / operator":"مدیر / اپراتور","Sample values are provided and can be edited.":"برای اطلاعات تکمیل‌نشده مقدار نمونه و قابل ویرایش آماده است.",
+    "Save new unit profile":"ثبت پروفایل یونیت","Report type":"نوع گزارش","Optional filter":"فیلتر اختیاری","Download JSON":"دانلود JSON",
+    "No reports are enabled for your role.":"گزارشی برای دسترسی فعلی شما فعال نیست.","Choose a report type.":"نوع گزارش را انتخاب کنید.",
+    "No matching report records.":"رکوردی برای این گزارش پیدا نشد.","View":"مشاهده","Result":"نتیجه",
+    "Scheduled assignments":"تخصیص‌ها","Unit drafts":"پیش‌نویس یونیت‌ها","Unit changes":"تغییرات یونیت","Job changes":"تغییرات مأموریت",
+    "Mission documents":"اسناد مأموریت","Execution report":"گزارش اجرا","Financial records":"سوابق مالی",
+    "Personal records":"سوابق من","All reports":"گزارش‌های سراسری",
+    "Unit information saved.":"اطلاعات یونیت ذخیره شد.","Permissions saved.":"دسترسی ذخیره شد.",
+    "Demo checklist saved.":"وضعیت برگهٔ نمونه ذخیره شد.","Mission accepted.":"مأموریت پذیرفته شد.",
+    "Completed":"تکمیل‌شده","Mission":"مأموریت","ID":"شناسه","Theme":"ظاهر","Industrial dark":"تیرهٔ صنعتی","Light":"روشن","High contrast":"کنتراست بالا",
+    "Select on map":"انتخاب روی نقشه","Remove location":"حذف نقطه",
+    "Mission map":"نقشهٔ مأموریت‌ها","Active missions":"مأموریت‌های فعال","Completed missions":"تکمیل‌شده‌ها",
+    "Waiting for acceptance":"در انتظار پذیرش","Accepted":"پذیرفته‌شده","En route to site":"در مسیر محل کار",
+    "At work":"در حال اجرا","Ready to return":"آمادهٔ بازگشت","Returning to garage":"در مسیر گاراژ",
+    "Accept mission":"پذیرش مأموریت","Depart from garage":"شروع حرکت از گاراژ",
+    "Arrive and start work":"رسیدن به محل و آغاز عملیات","Finish work":"پایان عملیات",
+    "Begin return":"شروع بازگشت","Arrive at garage and finish":"رسیدن به گاراژ و پایان مأموریت",
+    "No active missions.":"مأموریت فعالی وجود ندارد.","No completed missions.":"مأموریتی تکمیل نشده است.",
+    "Local map unavailable or still loading.":"نقشهٔ محلی در دسترس نیست یا هنوز در حال بارگذاری است.",
+    "Field reports":"گزارش‌های میدانی","Mission milestones":"زمان مراحل مأموریت","Save report":"ثبت گزارش",
+    "No reports yet.":"گزارشی ثبت نشده است.","Phone tracking demo":"ردیابی نمایشی با گوشی",
+    "Scan the QR code with your phone and allow location sharing.":"با گوشی QR را اسکن کنید و اجازهٔ ارسال موقعیت بدهید.",
+    "Open location sharing link":"بازکردن لینک ارسال موقعیت","Save URL":"ذخیرهٔ آدرس",
+    "GPS source URL":"آدرس منبع GPS","For future hardware GPS integration.":"برای اتصال سرویس GPS دستگاه در آینده.",
+    "Stop session and issue fresh QR":"قطع نشست و صدور QR جدید","Issue fresh QR":"صدور QR جدید",
+    "Phone sharing is connected.":"نشست ارسال موقعیت گوشی برقرار است.",
+    "Issue a fresh QR to connect a phone.":"برای اتصال گوشی، QR تازه بسازید.",
+    "Mission completion document":"سند پایان مأموریت","Work duration":"مدت عملیات","Total mission duration":"مدت کل مأموریت",
+    "Final amount":"مبلغ نهایی","Final amount (IRR)":"مبلغ نهایی (ریال)","Completion summary":"خلاصهٔ پایان مأموریت",
+    "Field report":"گزارش میدانی","Change saved.":"تغییر ثبت شد.",
+
     "Users":"مدیریت کاربران","Issue mission document":"صدور سند مأموریت","My unit":"یونیت من",
     "Overview":"نمای کلی","Chat simulation":"شبیه‌ساز گفت‌وگو","Units":"یونیت‌ها","Jobs":"ماموریت‌ها","Scheduling":"زمان‌بندی","Safety & documents":"ایمنی و اسناد","Open missions":"ماموریت‌های قابل انتخاب","My profile":"پروفایل من","Execution":"اجرای مأموریت","Finance":"مالی","Reports":"گزارش‌ها",
     "FLEET OPERATIONS":"مدیریت ناوگان","WORKSPACE":"بخش‌ها","OPERATIONS":"عملیات","SYSTEM ONLINE":"سامانه فعال","Pilot · v0.1":"پایلوت · نسخهٔ ۰٫۱","Fleet management workspace":"محیط مدیریت ناوگان","Sign out":"خروج",
@@ -37,7 +82,7 @@
     "Pilot chat":"گفت‌وگوی پایلوت","Create a mission through a guided conversation":"ثبت مأموریت با گفت‌وگوی راهنما","The example values are editable and clearly marked as demo data.":"مقادیر نمونه قابل ویرایش هستند و به‌عنوان دادهٔ آزمایشی مشخص شده‌اند.","Create and publish a sample mission":"ساخت و انتشار مأموریت نمونه","Open the operator marketplace":"رفتن به فهرست اپراتور","Mission published":"مأموریت منتشر شد","This mission is now visible to eligible operators.":"این مأموریت برای اپراتورهای واجد شرایط قابل مشاهده است.","Available missions":"ماموریت‌های موجود","Accept mission":"پذیرش مأموریت","Your profile and work history":"پروفایل و سوابق کاری شما","No eligible missions are available right now.":"در حال حاضر مأموریت واجد شرایطی وجود ندارد.","Demo accounts":"حساب‌های نمایشی","Password":"گذرواژه","Admin":"مدیر سیستم","Job manager":"مدیر مأموریت","Operator":"اپراتور","admin":"مدیر سیستم","job_manager":"مدیر مأموریت","operator":"اپراتور","Sample data":"اطلاعات نمونه","Demo data seeded":"داده‌های آزمایشی آماده شد"
   };
   function translateText(value) {
-    if (lang !== "fa") return value;
+    if (lang !== "fa") return english[value] || value;
     if (fa[value]) return fa[value];
     var match = value.match(/^(\d+) profiles require manager review before they can be assigned$/);
     if (match) return "پروفایل " + match[1] + " موردنیاز بررسی مدیر پیش از تخصیص";
@@ -45,19 +90,37 @@
     if (match) return match[1] + " پروفایل";
     return value;
   }
+  var english = Object.create(null);
+  Object.entries(fa).forEach(function ([key, value]) { english[value] = key; });
   function localize(root) {
-    if (lang !== "fa") return;
-    root.querySelectorAll("[data-i18n]").forEach(function (node) { node.textContent = translateText(node.dataset.i18n); });
-    root.querySelectorAll("[placeholder]").forEach(function (node) { node.dataset.enPlaceholder = node.dataset.enPlaceholder || node.placeholder; node.placeholder = translateText(node.dataset.enPlaceholder); });
+    root.querySelectorAll("[data-i18n]").forEach(function (node) {
+      var label = translateText(node.dataset.i18n);
+      if (node.textContent !== label) node.textContent = label;
+    });
+    root.querySelectorAll("optgroup").forEach(function (node) { node.label = translateText(node.label); });
+    root.querySelectorAll("[placeholder]").forEach(function (node) {
+      node.dataset.enPlaceholder = node.dataset.enPlaceholder || node.placeholder;
+      node.placeholder = translateText(node.dataset.enPlaceholder);
+    });
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    var nodes = [];
-    while (walker.nextNode()) nodes.push(walker.currentNode);
-    nodes.forEach(function (node) { var value = node.nodeValue.trim(); var translated = translateText(value); if (value && translated !== value) node.nodeValue = node.nodeValue.replace(value, translated); });
+    var node;
+    while ((node = walker.nextNode())) {
+      if (!node.parentElement || node.parentElement.closest(".regional-map,[data-i18n]")) continue;
+      var value = node.nodeValue.trim();
+      var label = lang === "fa" ? translateText(value) : (english[value] || value);
+      if (value && label !== value) node.nodeValue = node.nodeValue.replace(value, label);
+    }
+    root.querySelectorAll("table").forEach(function (table) {
+      var labels = Array.from(table.querySelectorAll("thead th"), function (cell) { return cell.textContent; });
+      table.querySelectorAll("tbody tr").forEach(function (row) {
+        Array.from(row.cells).forEach(function (cell, index) {
+          if (cell.colSpan === 1 && labels[index]) cell.dataset.label = labels[index];
+        });
+      });
+    });
   }
   function applyLanguage() {
     document.documentElement.lang = lang;
-    document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
-    document.body.classList.toggle("lang-fa", lang === "fa");
     document.querySelector("#language-toggle").textContent = lang === "fa" ? "English" : "فارسی";
     document.querySelectorAll("[data-i18n]").forEach(function (node) { node.textContent = lang === "fa" ? translateText(node.dataset.i18n) : node.dataset.i18n; });
     document.querySelectorAll(".nav-item").forEach(function (node) {
@@ -67,7 +130,7 @@
       textNode.nodeValue = " " + translateText(node.dataset.enText);
     });
     document.querySelector("#page-title").textContent = translateText(titles[currentPage]);
-    if (lang === "fa") localize(view);
+    localize(view);
   }
   new MutationObserver(function () { localize(view); }).observe(view, {childList:true,subtree:true,characterData:true});
 
@@ -145,7 +208,7 @@
       '</tr></thead><tbody>' + (body || '<tr><td class="empty" colspan="' + headers.length + '">' + (empty || "No records yet") + "</td></tr>") +
       "</tbody></table></div>";
   }
-  var executionView = window.createMissionExecution({view, api, notify, role, formatPlate});
+  var executionView = window.createMissionExecution({view, api, notify, role, formatPlate, text: (fa, en) => lang === "fa" ? fa : en});
   var phaseLabels = {accept:"پذیرفته‌شده",start:"در مسیر محل کار",arrive:"در حال اجرا",
     end_work:"آمادهٔ بازگشت",return:"در مسیر گاراژ",finish:"تکمیل‌شده"};
   function render(page) {
@@ -338,7 +401,11 @@
             (grants.includes("issue") ? ' <button class="small-action" data-issue="'+j.id+'">Issue mission</button>' : "") : "—")+"</td></tr>";
       }).join("");
       view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>New mission request</h2><p>Customer requirements and priority</p></div></div>'+
-        '<form class="form-grid" id="job-form"><label>Customer<input name="customer" value="شرکت نمونه" required></label><label>Site<input name="site" value="پروژهٔ نمونه" required></label>'+
+        '<form class="form-grid" id="job-form"><label>Customer<input name="customer" value="شرکت نمونه" required></label><div class="site-field"><label>Site<input name="site" value="پروژهٔ نمونه" required></label>'+
+        '<input type="hidden" name="site_latitude"><input type="hidden" name="site_longitude">'+
+        '<div class="site-actions"><button class="small-action" type="button" data-pick-location>Select on map</button>'+
+        '<button class="small-action" type="button" data-clear-location hidden>Remove location</button>'+
+        '<bdi data-site-coordinates></bdi></div></div>'+
         '<label>Equipment type<input name="kind" value="telescopic" required></label><label>Required capacity (tons)<input name="tons" type="number" min="1" value="50" required></label>'+
         '<label>Priority<select name="priority"><option value="3">3 · Normal</option><option value="4">4 · High</option><option value="5">5 · Urgent</option><option value="2">2 · Low</option><option value="1">1 · Lowest</option></select></label>'+
         '<label class="wide">Work scope<input name="scope" value="جابجایی تجهیزات نمونه" required></label><button class="primary-button" id="job-submit">Create request</button><button class="small-action" type="button" id="cancel-job-edit" hidden>Cancel edit</button></form></section>'+
@@ -455,6 +522,8 @@
       task = api("/api/units",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Unit profile updated."); return renderUnits(); });
     } else if (form.id === "job-form") {
       data.tons = Number(data.tons); data.priority = Number(data.priority);
+      data.site_latitude = data.site_latitude === "" ? null : Number(data.site_latitude);
+      data.site_longitude = data.site_longitude === "" ? null : Number(data.site_longitude);
       if (form.dataset.jobId) {
         data.action = "edit"; data.job_id = Number(form.dataset.jobId);
         task = api("/api/jobs",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Mission request updated."); return renderJobs(); });
@@ -536,9 +605,17 @@
       if (!selectedUnit) { notify("Select a unit", true); return; }
       renderFinance(Number(selectedUnit)); return;
     }
+    if (button.hasAttribute("data-pick-location")) {
+      mansurMap.pick(button.form); return;
+    }
+    if (button.hasAttribute("data-clear-location")) {
+      button.form.elements.site_latitude.value = button.form.elements.site_longitude.value = "";
+      mansurMap.showCoordinates(button.form); return;
+    }
     if (button.id === "cancel-job-edit") {
       var jobForm = document.querySelector("#job-form");
       jobForm.reset(); delete jobForm.dataset.jobId;
+      mansurMap.showCoordinates(jobForm);
       document.querySelector("#job-submit").textContent = translateText("Create request");
       button.hidden = true; return;
     }
@@ -546,7 +623,10 @@
       var selectedJob = jobs.find(function (item) { return Number(item.id) === Number(button.dataset.editJob); });
       if (!selectedJob || selectedJob.state !== "requested") return;
       var jobForm = document.querySelector("#job-form");
-      ["customer","site","kind","tons","priority","scope"].forEach(function (field) { jobForm.elements[field].value = selectedJob[field]; });
+      ["customer","site","kind","tons","priority","scope","site_latitude","site_longitude"].forEach(function (field) {
+        jobForm.elements[field].value = selectedJob[field] ?? "";
+      });
+      mansurMap.showCoordinates(jobForm);
       jobForm.dataset.jobId = selectedJob.id;
       document.querySelector("#job-submit").textContent = translateText("Save mission changes");
       document.querySelector("#cancel-job-edit").hidden = false;
@@ -610,8 +690,19 @@
     localStorage.setItem("mansur-language", lang);
     applyLanguage();
     setAccountLabel();
-    render(currentPage);
+    executionView.languageChanged();
   });
+  var themeControl = document.querySelector("#theme-select");
+  function setTheme(theme) {
+    if (!["dark", "light", "contrast"].includes(theme)) theme = "dark";
+    document.documentElement.dataset.theme = theme;
+    themeControl.value = theme;
+  }
+  themeControl.addEventListener("change", function () {
+    setTheme(themeControl.value);
+    localStorage.setItem("mansur-theme", themeControl.value);
+  });
+  setTheme(localStorage.getItem("mansur-theme"));
   applyLanguage();
   render("overview");
   if (role === "operator") setInterval(function () {

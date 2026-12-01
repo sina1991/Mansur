@@ -1,11 +1,17 @@
 "use strict";
 
-window.createMissionExecution = function ({view, api, notify, role, formatPlate}) {
+window.createMissionExecution = function ({view, api, notify, role, formatPlate, text}) {
   let selected = null;
   let root = null;
   let timer = null;
   let map = null;
   let markers = new Map();
+  let routeId = null;
+  let route = [];
+  let routeRevision = "";
+  let destination = null;
+  let destinationKey = "";
+  let routeGeneration = 0;
   let stages = [];
   let missions = [];
   let staleAfter = 45;
@@ -75,11 +81,18 @@ window.createMissionExecution = function ({view, api, notify, role, formatPlate}
     const chosen = points.find(item => item.id === selected);
     const subtitle = root.querySelector("#mission-map-status");
     subtitle.textContent = chosen ?
-      (pointIsFresh(chosen) ? "موقعیت نمایشی از گوشی" : "آخرین موقعیت دریافت‌شده از گوشی") +
-      " · J-" + chosen.id + " · " + date(chosen.received_at) + " · دقت حدود " +
-      Math.round(chosen.accuracy).toLocaleString("fa-IR") + " متر · " +
+      (pointIsFresh(chosen) ? text("موقعیت نمایشی از گوشی", "Live phone location") :
+        text("آخرین موقعیت دریافت‌شده از گوشی", "Last known phone location")) +
+      " · J-" + chosen.id + " · " + date(chosen.received_at) + text(" · دقت حدود ", " · Accuracy about ") +
+      Math.round(chosen.accuracy).toLocaleString(text("fa-IR", "en")) + text(" متر · ", " m · ") +
       chosen.latitude.toFixed(5) + ", " + chosen.longitude.toFixed(5) :
-      points.length ? points.length.toLocaleString("fa-IR") + " مأموریت با موقعیت ثبت‌شده از گوشی" : "در انتظار اولین موقعیت از گوشی";
+      points.length ? points.length.toLocaleString(text("fa-IR", "en")) + text(" مأموریت با موقعیت ثبت‌شده از گوشی", " missions with a recorded phone location") :
+        text("در انتظار اولین موقعیت از گوشی", "Waiting for the first phone location");
+    const mission = missions.find(item => item.id === selected);
+    root.querySelector("#mission-route-status").textContent = mission
+      ? route.length ? text("نقاط ثبت‌شدهٔ مسیر: ", "Recorded route points: ") + route.length
+        : text("هنوز مسیری برای این مأموریت ثبت نشده است.", "No route has been recorded for this mission yet.")
+      : text("برای دیدن مقصد و مسیر ثبت‌شده، مأموریت را انتخاب کنید.", "Select a mission to see its destination and recorded route.");
     if (!map) return;
     for (const [id, marker] of markers) {
       if (!points.some(item => item.id === id)) {
@@ -88,24 +101,62 @@ window.createMissionExecution = function ({view, api, notify, role, formatPlate}
       }
     }
     for (const item of points) {
-      const coords = [item.latitude, item.longitude];
-      const color = pointIsFresh(item) ? "#468f27" : "#777b80";
-      const style = {color, fillColor: color, fillOpacity: 0.78, radius: selected === item.id ? 12 : 8};
+      const coords = [item.longitude, item.latitude];
       if (!markers.has(item.id)) {
-        markers.set(item.id, L.circleMarker(coords, style).addTo(map)
-          .bindTooltip("J-" + item.id, {direction: "top"})
-          .on("click", () => select(item.id, true)));
+        markers.set(item.id, mansurMap.marker(coords, "J-" + item.id, "#468f27",
+          () => select(item.id, true).catch(error => notify(error.message, true))).addTo(map));
       }
-      markers.get(item.id).setLatLng(coords).setStyle(style).setRadius(style.radius);
+      const marker = markers.get(item.id);
+      marker.setLngLat(coords);
+      marker.getElement().style.setProperty("--marker-color", pointIsFresh(item) ? "#23864b" : "#777b80");
     }
-    const focusKey = chosen ? chosen.id : points.length ? "fleet" : null;
-    if (focusKey !== focused && focusKey != null) {
-      if (chosen) map.setView([chosen.latitude, chosen.longitude], 15);
-      else map.fitBounds(points.map(item => [item.latitude, item.longitude]), {maxZoom: 15, padding: [28, 28]});
-    } else if (chosen && !map.getBounds().contains([chosen.latitude, chosen.longitude])) {
-      map.panTo([chosen.latitude, chosen.longitude]);
+    const site = mission?.site_latitude != null ? [mission.site_longitude, mission.site_latitude] : null;
+    const key = site ? JSON.stringify(site) : "";
+    if (key !== destinationKey) {
+      destination?.remove();
+      destination = site ? mansurMap.marker(site, text("محل اجرا", "Work site"), "#d75528").addTo(map) : null;
+      destinationKey = key;
+    }
+    const segments = new Map();
+    for (const point of route) {
+      if (!segments.has(point.segment)) segments.set(point.segment, []);
+      segments.get(point.segment).push([point.longitude, point.latitude]);
+    }
+    const source = map.getSource("mission-path");
+    const revision = routeId + ":" + (route.at(-1)?.id || 0);
+    if (source && revision !== routeRevision) {
+      source.setData({type: "FeatureCollection", features: [...segments.values()].map(coordinates => ({
+        type: "Feature", properties: {}, geometry: coordinates.length > 1
+          ? {type: "LineString", coordinates} : {type: "Point", coordinates: coordinates[0]},
+      }))});
+      routeRevision = revision;
+    }
+    const focusKey = mission ? mission.id + ":" + Boolean(site || chosen || route.length) : points.length ? "fleet" : null;
+    if (focusKey === focused || focusKey == null) return;
+    const coords = mission ? [...(site ? [site] : []), ...(chosen ? [[chosen.longitude, chosen.latitude]] : []),
+      ...route.map(point => [point.longitude, point.latitude])] : points.map(item => [item.longitude, item.latitude]);
+    if (coords.length) {
+      const region = coords.reduce((box, point) => box.extend(point), new maplibregl.LngLatBounds(coords[0], coords[0]));
+      map.fitBounds(region, {maxZoom: 15, padding: 40, duration: 0});
     }
     focused = focusKey;
+  }
+
+  async function loadRoute() {
+    const id = selected;
+    if (routeId !== id) {
+      routeId = id;
+      route = [];
+      routeGeneration++;
+    }
+    if (!id) return;
+    const version = mounted;
+    const generation = routeGeneration;
+    const after = route.at(-1)?.id || 0;
+    const points = await api("/api/execution-route?job_id=" + id + "&after=" + after);
+    if (version !== mounted || generation !== routeGeneration || id !== selected) return;
+    const latest = route.at(-1)?.id || 0;
+    route.push(...points.filter(point => point.id > latest));
   }
 
   function qrPanel(item) {
@@ -209,6 +260,8 @@ window.createMissionExecution = function ({view, api, notify, role, formatPlate}
         root.querySelector("#mission-detail").hidden = true;
       }
       paintList();
+      await loadRoute();
+      if (version !== mounted || !root) return;
       paintMap();
       await loadDetail();
     } finally {
@@ -222,6 +275,8 @@ window.createMissionExecution = function ({view, api, notify, role, formatPlate}
     const item = missions.find(item => item.id === id);
     if (item) setMode(item.state === "completed" ? "completed" : "active");
     paintList();
+    await loadRoute();
+    if (!root || selected !== id) return;
     paintMap();
     await loadDetail({scroll, force: true});
   }
@@ -250,6 +305,9 @@ window.createMissionExecution = function ({view, api, notify, role, formatPlate}
     clearInterval(timer);
     if (map) map.remove();
     markers.clear();
+    routeId = destination = null;
+    route = [];
+    routeRevision = destinationKey = "";
     map = root = focused = null;
     loading = false;
   }
@@ -261,22 +319,26 @@ window.createMissionExecution = function ({view, api, notify, role, formatPlate}
     stages = [];
     missions = [];
     view.innerHTML = '<div id="mission-execution" class="mission-execution">' +
-      '<section class="card"><h2>نقشهٔ مأموریت‌ها</h2><div id="mission-map" aria-label="نقشهٔ موقعیت مأموریت‌ها"></div>' +
-      '<p class="muted" id="mission-map-status" aria-live="polite"></p><p class="muted" id="mission-map-tiles" hidden>تصاویر نقشه بارگذاری نشدند. مختصات دریافت‌شده هنوز نمایش داده می‌شوند.</p></section>' +
+      '<section class="card"><h2>نقشهٔ مأموریت‌ها</h2><div id="mission-map" class="regional-map" aria-label="نقشهٔ موقعیت مأموریت‌ها"></div>' +
+      '<p class="muted" id="mission-map-status" aria-live="polite"></p><p class="muted" id="mission-map-tiles" hidden>نقشهٔ محلی در دسترس نیست یا هنوز در حال بارگذاری است.</p><p class="muted" id="mission-route-status"></p></section>' +
       '<section class="card"><div class="mission-list-tabs"><button class="small-action" type="button" data-list-mode="active" aria-pressed="true">مأموریت‌های فعال</button>' +
       '<button class="small-action" type="button" data-list-mode="completed" aria-pressed="false">تکمیل‌شده‌ها</button></div><div id="mission-list"></div></section>' +
       '<section class="card" id="mission-detail" hidden></section></div>';
     root = view.querySelector("#mission-execution");
-    if (window.L) {
-      map = L.map(root.querySelector("#mission-map")).setView([32.5, 53], 5);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        referrerPolicy: "strict-origin-when-cross-origin",
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">گزارش مشکل نقشه</a>',
-      }).on("tileerror", () => {
-        if (root) root.querySelector("#mission-map-tiles").hidden = false;
-      }).addTo(map);
-    }
+    map = mansurMap.create(root.querySelector("#mission-map"), root.querySelector("#mission-map-tiles"));
+    map?.on("style.load", () => {
+      map.addSource("mission-path", {type: "geojson", data: {type: "FeatureCollection", features: []}});
+      map.addLayer({id: "mission-path-halo", type: "line", source: "mission-path", paint: {
+        "line-color": "#fff", "line-width": 7,
+      }, layout: {"line-cap": "round", "line-join": "round"}});
+      map.addLayer({id: "mission-path-line", type: "line", source: "mission-path", paint: {
+        "line-color": "#245ce6", "line-width": 4,
+      }, layout: {"line-cap": "round", "line-join": "round"}});
+      map.addLayer({id: "mission-path-point", type: "circle", source: "mission-path", paint: {
+        "circle-color": "#245ce6", "circle-radius": 5, "circle-stroke-color": "#fff", "circle-stroke-width": 2,
+      }});
+      paintMap();
+    });
     root.addEventListener("click", event => {
       const button = event.target.closest("button");
       if (!button) return;
@@ -313,5 +375,5 @@ window.createMissionExecution = function ({view, api, notify, role, formatPlate}
     }
   }
 
-  return {mount, unmount, prepare: id => { selected = id; }};
+  return {mount, unmount, languageChanged: () => { if (root) paintMap(); }, prepare: id => { selected = id; }};
 };

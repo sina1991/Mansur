@@ -5,7 +5,7 @@ import time
 from urllib.parse import urlsplit
 
 from .job import get, require
-from .storage import DomainError
+from .storage import DomainError, rows
 
 INVITE_SECONDS = 15 * 60
 PHONE_SECONDS = 12 * 60 * 60
@@ -79,7 +79,7 @@ def phone_request(db, job_id, action, token, data):
         phone_key = secrets.token_urlsafe(24)
         db.execute("""
             UPDATE mission_tracking SET phone_hash = ?, phone_until = ?,
-                invite_token = NULL, invite_until = NULL WHERE job_id = ?
+                invite_token = NULL, invite_until = NULL, segment = segment + 1 WHERE job_id = ?
         """, (hashlib.sha256(phone_key.encode()).hexdigest(), now + PHONE_SECONDS, job_id))
         return {"phone_key": phone_key}
 
@@ -91,11 +91,44 @@ def phone_request(db, job_id, action, token, data):
     if action == "stop":
         db.execute("UPDATE mission_tracking SET phone_hash = NULL, phone_until = NULL WHERE job_id = ?", (job_id,))
     elif action == "position":
+        latitude = _coordinate(data, "latitude", -90, 90)
+        longitude = _coordinate(data, "longitude", -180, 180)
+        accuracy = _coordinate(data, "accuracy", 0, 1_000_000)
         db.execute("""
             UPDATE mission_tracking SET latitude = ?, longitude = ?, accuracy = ?, received_at = ?
             WHERE job_id = ?
-        """, (_coordinate(data, "latitude", -90, 90), _coordinate(data, "longitude", -180, 180),
-              _coordinate(data, "accuracy", 0, 1_000_000), now, job_id))
+        """, (latitude, longitude, accuracy, now, job_id))
+        point = db.execute("""
+            SELECT latitude, longitude, received_at, segment FROM mission_track_points
+            WHERE job_id = ? ORDER BY id DESC LIMIT 1
+        """, (job_id,)).fetchone()
+        segment = row["segment"]
+        if point and point["segment"] == segment and now - point["received_at"] > 120:
+            segment += 1
+            db.execute("UPDATE mission_tracking SET segment = ? WHERE job_id = ?", (segment, job_id))
+        if not point or point["segment"] != segment or now - point["received_at"] >= 15 or (
+            now > point["received_at"] and distance_m(point, latitude, longitude) >= 30
+        ):
+            db.execute("""
+                INSERT INTO mission_track_points(job_id, latitude, longitude, accuracy, received_at, segment)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (job_id, latitude, longitude, accuracy, now, segment))
     else:
         raise DomainError("عملیات ارسال موقعیت معتبر نیست.")
     return {"ok": True}
+
+
+
+def distance_m(point, latitude, longitude):
+    lat, previous_lat = map(math.radians, (latitude, point["latitude"]))
+    delta_lon = math.radians(longitude - point["longitude"])
+    h = math.sin((lat - previous_lat) / 2)**2 + math.cos(lat) * math.cos(previous_lat) * math.sin(delta_lon / 2)**2
+    return 12_742_000 * math.asin(math.sqrt(min(1, h)))
+
+
+def route(db, job_id, after=0):
+    get(db, job_id)
+    return rows(db, """
+        SELECT id, latitude, longitude, accuracy, received_at, segment
+        FROM mission_track_points WHERE job_id = ? AND id > ? ORDER BY id
+    """, job_id, after)

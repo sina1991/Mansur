@@ -125,7 +125,7 @@ def finish(db, job_id, amount_irr, note=""):
 def mission_list(db, scope=None):
     scope_sql, params = scope or ("SELECT job_id FROM assignments", ())
     result = rows(db, f"""
-        SELECT j.id, j.state, j.customer, j.site, j.kind, j.tons, j.scope,
+        SELECT j.id, j.state, j.customer, j.site, j.kind, j.tons, j.scope, j.site_latitude, j.site_longitude,
                a.manager, a.plate,
                (SELECT e.created_at FROM execution_updates e
                 WHERE e.job_id=j.id AND e.event='start' ORDER BY e.id LIMIT 1) AS started_at,
