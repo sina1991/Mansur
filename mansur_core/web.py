@@ -5,16 +5,19 @@ import json
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
-from . import auth
+from . import auth, execution, finance, job, reports, scheduling, units
 from .storage import DomainError, database
+import sqlite3
 
 
 COOKIE_SESSION = "mansur_session"
 COOKIE_CSRF = "mansur_csrf"
 PAGE = Path(__file__).resolve().parent.parent / "web" / "index.html"
 STYLE = Path(__file__).resolve().parent.parent / "web" / "style.css"
+DASHBOARD = Path(__file__).resolve().parent.parent / "web" / "dashboard.html"
+SCRIPT = Path(__file__).resolve().parent.parent / "web" / "dashboard.js"
 
 
 def render_page(user=None, message=None, register_mode=False, csrf="", base_path=""):
@@ -33,6 +36,17 @@ def render_page(user=None, message=None, register_mode=False, csrf="", base_path
     }
     for marker, value in replacements.items():
         template = template.replace(marker, value)
+    return template.encode("utf-8")
+
+
+def render_dashboard(user, csrf, base_path=""):
+    template = DASHBOARD.read_text(encoding="utf-8")
+    template = template.replace("{{csrf}}", html.escape(csrf, quote=True))
+    template = template.replace("{{user_json}}", json.dumps(user, ensure_ascii=False).replace("<", "\\u003c"))
+    template = template.replace('href="/style.css"', f'href="{base_path}/style.css"')
+    template = template.replace('src="/dashboard.js"', f'src="{base_path}/dashboard.js"')
+    template = template.replace('action="/logout"', f'action="{base_path}/logout"')
+    template = template.replace('<body class="dashboard-body">', '<body class="dashboard-body" data-user="' + html.escape(user["name"], quote=True) + '">')
     return template.encode("utf-8")
 
 
@@ -92,36 +106,151 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             self.send(200, render_page(user, message, register_mode, csrf, base_path), "text/html; charset=utf-8", headers)
 
         def do_GET(self):
-            path = self.path.removeprefix(base_path) if base_path and self.path.startswith(base_path) else self.path
-            if path == "/style.css":
+            request_path = urlsplit(self.path).path
+            path = request_path.removeprefix(base_path) if base_path and request_path.startswith(base_path) else request_path
+            if path in {"/style.css", "/dashboard.js"}:
                 try:
-                    content = STYLE.read_bytes()
+                    content = (STYLE if path == "/style.css" else SCRIPT).read_bytes()
                 except OSError:
                     self.send(404, b"Not found", "text/plain; charset=utf-8")
                     return
-                self.send(200, content, "text/css; charset=utf-8")
-                return
-            if path != "/":
-                self.send(404, b"Not found", "text/plain; charset=utf-8")
+                content_type = "text/css; charset=utf-8" if path == "/style.css" else "text/javascript; charset=utf-8"
+                self.send(200, content, content_type)
                 return
             cookie = self.cookies()
             with database(db_path) as db:
                 user = auth.session_user(db, cookie.get(COOKIE_SESSION))
-            self.page(user=user, csrf=cookie.get(COOKIE_CSRF))
+                if path.startswith("/api/"):
+                    if not user:
+                        self.json_response(401, {"error": "برای ادامه وارد شوید."})
+                    else:
+                        try:
+                            self.do_GET_api(path, parse_qs(urlsplit(self.path).query), db)
+                        except (DomainError, ValueError, TypeError, KeyError, sqlite3.Error) as error:
+                            self.json_response(400, {"error": str(error)})
+                    return
+            if path != "/":
+                self.send(404, b"Not found", "text/plain; charset=utf-8")
+                return
+            csrf = cookie.get(COOKIE_CSRF) or secrets.token_urlsafe(24)
+            if user:
+                self.send(200, render_dashboard(user, csrf, base_path), "text/html; charset=utf-8",
+                          (("Set-Cookie", self.cookie_header(COOKIE_CSRF, csrf, http_only=False, max_age=3600)),))
+            else:
+                self.page(csrf=csrf)
+
+        def json_response(self, status, value):
+            body = json.dumps(value, ensure_ascii=False).encode("utf-8")
+            self.send(status, body, "application/json; charset=utf-8")
+
+        def do_GET_api(self, path, query, db):
+            if path == "/api/overview":
+                self.json_response(200, {
+                    "units": db.execute("SELECT COUNT(*) FROM units WHERE status='active'").fetchone()[0],
+                    "open_jobs": db.execute("SELECT COUNT(*) FROM jobs WHERE state NOT IN ('completed')").fetchone()[0],
+                    "in_progress": db.execute("SELECT COUNT(*) FROM jobs WHERE state='in_progress'").fetchone()[0],
+                    "balance_irr": db.execute("SELECT COALESCE(SUM(amount_irr),0) FROM ledger").fetchone()[0],
+                    "recent_jobs": reports.report(db, "jobs")[-8:],
+                })
+            elif path == "/api/units":
+                self.json_response(200, reports.report(db, "units"))
+            elif path == "/api/jobs":
+                self.json_response(200, reports.report(db, "jobs"))
+            elif path == "/api/schedule":
+                self.json_response(200, scheduling.queue(db))
+            elif path == "/api/execution":
+                self.json_response(200, reports.report(db, "execution"))
+            elif path == "/api/finance":
+                self.json_response(200, reports.report(db, "finance"))
+            elif path == "/api/reports":
+                dataset = query.get("dataset", ["jobs"])[0]
+                filters = query.get("filter", [])
+                self.json_response(200, reports.report(db, dataset, filters))
+            elif path == "/api/proposals":
+                job_id = int(query.get("job_id", ["0"])[0])
+                self.json_response(200, scheduling.propose(db, job_id))
+            else:
+                self.json_response(404, {"error": "مسیر API پیدا نشد."})
+
+        def do_POST_api(self, path, data, db):
+            if path == "/api/units":
+                action = data.pop("action", "add")
+                if action == "add":
+                    result = units.add(db, **data)
+                elif action == "edit":
+                    result = units.edit(db, **data)
+                elif action == "activate":
+                    result = units.activate(db, int(data["unit_id"]))
+                elif action == "deactivate":
+                    result = units.deactivate(db, int(data["unit_id"]), data["reason"])
+                else:
+                    raise DomainError("عملیات واحد نامعتبر است.")
+            elif path == "/api/jobs":
+                action = data.pop("action", "add")
+                if action == "add":
+                    result = job.add(db, **data)
+                elif action == "issue":
+                    result = job.issue(db, int(data["job_id"]))
+                else:
+                    raise DomainError("عملیات مأموریت نامعتبر است.")
+            elif path == "/api/schedule":
+                action = data.get("action")
+                if action == "assign":
+                    result = scheduling.assign(db, int(data["job_id"]), int(data["unit_id"]))
+                else:
+                    raise DomainError("عملیات نوبت‌دهی نامعتبر است.")
+            elif path == "/api/execution":
+                action = data.get("action")
+                job_id = int(data["job_id"])
+                if action == "start":
+                    result = execution.start(db, job_id, data.get("note", "شروع مأموریت"))
+                elif action == "update":
+                    result = execution.update(db, job_id, data["note"])
+                elif action == "finish":
+                    result = execution.finish(db, job_id, int(data["minutes"]),
+                                              int(data["amount_irr"]), data["note"])
+                    finance.post(db, job_id)
+                else:
+                    raise DomainError("عملیات اجرا نامعتبر است.")
+            else:
+                self.json_response(404, {"error": "مسیر API پیدا نشد."})
+                return
+            self.json_response(200, result)
 
         def do_POST(self):
-            path = self.path.removeprefix(base_path) if base_path and self.path.startswith(base_path) else self.path
-            if path not in {"/auth", "/logout"}:
+            request_path = urlsplit(self.path).path
+            path = request_path.removeprefix(base_path) if base_path and request_path.startswith(base_path) else request_path
+            if path not in {"/auth", "/logout"} and not path.startswith("/api/"):
                 self.send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             length = int(self.headers.get("Content-Length", "0"))
             if length > 16_384:
                 self.send(413, b"Request too large", "text/plain; charset=utf-8")
                 return
-            fields = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True)
-            form = {key: value[-1] for key, value in fields.items()}
             cookie = self.cookies()
             csrf = cookie.get(COOKIE_CSRF, "")
+            if path.startswith("/api/"):
+                token = self.headers.get("X-CSRF-Token", "")
+                if not csrf or not secrets.compare_digest(csrf, token):
+                    self.json_response(403, {"error": "نشست امنیتی منقضی شده است. صفحه را تازه کنید."})
+                    return
+                if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                    self.json_response(415, {"error": "درخواست باید JSON باشد."})
+                    return
+                try:
+                    data = json.loads(self.rfile.read(length) or b"{}")
+                    with database(db_path) as db:
+                        user = auth.session_user(db, cookie.get(COOKIE_SESSION))
+                        if not user:
+                            self.json_response(401, {"error": "برای ادامه وارد شوید."})
+                            return
+                        self.do_POST_api(path, data, db)
+                except (DomainError, ValueError, TypeError, KeyError, sqlite3.Error) as error:
+                    self.json_response(400, {"error": str(error)})
+                return
+
+            fields = parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True)
+            form = {key: value[-1] for key, value in fields.items()}
             if not csrf or not secrets.compare_digest(csrf, form.get("csrf", "")):
                 self.page(message="نشست فرم منقضی شده است. صفحه را تازه کنید.", register_mode=form.get("mode") == "register")
                 return
