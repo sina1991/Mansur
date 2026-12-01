@@ -42,7 +42,7 @@
     var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     var nodes = [];
     while (walker.nextNode()) nodes.push(walker.currentNode);
-    nodes.forEach(function (node) { var value = node.nodeValue.trim(); if (value) node.nodeValue = node.nodeValue.replace(value, translateText(value)); });
+    nodes.forEach(function (node) { var value = node.nodeValue.trim(); var translated = translateText(value); if (value && translated !== value) node.nodeValue = node.nodeValue.replace(value, translated); });
   }
   function applyLanguage() {
     document.documentElement.lang = lang;
