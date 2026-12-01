@@ -17,7 +17,7 @@ PAGE = Path(__file__).resolve().parent.parent / "web" / "index.html"
 STYLE = Path(__file__).resolve().parent.parent / "web" / "style.css"
 
 
-def render_page(user=None, message=None, register_mode=False, csrf=""):
+def render_page(user=None, message=None, register_mode=False, csrf="", base_path=""):
     template = PAGE.read_text(encoding="utf-8")
     def json_for_script(value):
         return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
@@ -27,16 +27,23 @@ def render_page(user=None, message=None, register_mode=False, csrf=""):
         "{{user_json}}": json_for_script(user) if user else "null",
         "{{message_json}}": json_for_script(message) if message else "null",
         "{{register_mode}}": "true" if register_mode else "false",
+        'href="/style.css"': f'href="{base_path}/style.css"',
+        'action="/auth"': f'action="{base_path}/auth"',
+        'action="/logout"': f'action="{base_path}/logout"',
     }
     for marker, value in replacements.items():
         template = template.replace(marker, value)
     return template.encode("utf-8")
 
 
-def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True):
+def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_path=""):
     if db_path is None:
         import os
         db_path = os.environ.get("MANSUR_DB", "~/.local/share/mansur/units.sqlite3")
+
+    base_path = base_path.rstrip("/")
+    if base_path and not base_path.startswith("/"):
+        raise ValueError("Base path must start with slash.")
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "MansurWeb/0.1"
@@ -68,7 +75,8 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True):
             self.wfile.write(body)
 
         def cookie_header(self, name, value, http_only=True, max_age=None):
-            fields = [f"{name}={value}", "Path=/", "SameSite=Strict"]
+            cookie_path = (base_path or "") + "/"
+            fields = [f"{name}={value}", f"Path={cookie_path}", "SameSite=Strict"]
             if http_only:
                 fields.append("HttpOnly")
             if secure_cookies:
@@ -81,10 +89,11 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True):
             csrf = csrf or secrets.token_urlsafe(24)
             headers = list(extra)
             headers.append(("Set-Cookie", self.cookie_header(COOKIE_CSRF, csrf, http_only=False, max_age=3600)))
-            self.send(200, render_page(user, message, register_mode, csrf), "text/html; charset=utf-8", headers)
+            self.send(200, render_page(user, message, register_mode, csrf, base_path), "text/html; charset=utf-8", headers)
 
         def do_GET(self):
-            if self.path == "/style.css":
+            path = self.path.removeprefix(base_path) if base_path and self.path.startswith(base_path) else self.path
+            if path == "/style.css":
                 try:
                     content = STYLE.read_bytes()
                 except OSError:
@@ -92,7 +101,7 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True):
                     return
                 self.send(200, content, "text/css; charset=utf-8")
                 return
-            if self.path != "/":
+            if path != "/":
                 self.send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             cookie = self.cookies()
@@ -101,7 +110,8 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True):
             self.page(user=user, csrf=cookie.get(COOKIE_CSRF))
 
         def do_POST(self):
-            if self.path not in {"/auth", "/logout"}:
+            path = self.path.removeprefix(base_path) if base_path and self.path.startswith(base_path) else self.path
+            if path not in {"/auth", "/logout"}:
                 self.send(404, b"Not found", "text/plain; charset=utf-8")
                 return
             length = int(self.headers.get("Content-Length", "0"))
@@ -118,7 +128,7 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True):
 
             try:
                 with database(db_path) as db:
-                    if self.path == "/logout":
+                    if path == "/logout":
                         auth.revoke_session(db, cookie.get(COOKIE_SESSION))
                         headers = [
                             ("Set-Cookie", self.cookie_header(COOKIE_SESSION, "", max_age=0)),
@@ -159,11 +169,12 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=45678)
     parser.add_argument("--db", default=None)
+    parser.add_argument("--base-path", default="", help="URL prefix, for example /mansur")
     parser.add_argument("--insecure-http", action="store_true", help="Allow non-secure cookies for local testing only")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be between 1 and 65535")
-    serve(args.host, args.port, args.db, not args.insecure_http)
+    serve(args.host, args.port, args.db, not args.insecure_http, args.base_path)
 
 
 if __name__ == "__main__":
