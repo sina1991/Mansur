@@ -118,3 +118,28 @@ td strong{font-weight:600;color:#e4eae4}
 
 .crane-icon{width:72px;height:42px;vertical-align:middle;margin-right:6px}
 .warning-cell{display:block;color:#e4bd72;font-size:9px;margin-top:5px}
+
+.dash-logo svg{width:26px;height:26px;display:block}
+.unit-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.contact-number{width:100%;font:11px "DM Sans",sans-serif;direction:ltr;text-align:left}
+.contact-number a{color:#d2f686;text-decoration:none}
+.capacity-display{display:flex;align-items:center;gap:8px;min-width:92px;color:#c7f36a}
+.capacity-display>span{display:flex;align-items:baseline;gap:3px}
+.capacity-display strong{font:800 28px/1 "DM Sans",sans-serif;color:#f2f6ec;letter-spacing:-.04em}
+.capacity-display small{font:700 8px "DM Sans",sans-serif;color:#c7f36a;letter-spacing:.12em}
+.crane-mark{width:31px;height:31px;color:#a9c96b;flex:none}
+tbody tr[data-unit-row]:hover{background:#202826}
+.lang-fa{font-family:"Vazirmatn","Tahoma",sans-serif}
+.lang-fa .app-shell{direction:rtl}
+.lang-fa .sidebar{direction:rtl;border-left:0;border-right:1px solid #2a3333}
+.lang-fa .workspace{direction:rtl;text-align:right}
+.lang-fa .dash-header,.lang-fa .card-heading,.lang-fa .dash-footer{direction:rtl}
+.lang-fa .nav-item{text-align:right}
+.lang-fa .form-grid label{text-align:right}
+.lang-fa .form-grid input,.lang-fa .form-grid select,.lang-fa .search-input{direction:rtl;text-align:right;font-family:"Vazirmatn","Tahoma",sans-serif}
+.lang-fa .table-wrap{direction:rtl}
+.lang-fa table{text-align:right}
+.lang-fa th,.lang-fa td{font-family:"Vazirmatn","Tahoma",sans-serif}
+.lang-fa .small-action,.lang-fa .primary-button,.lang-fa .logout,.lang-fa .text-button{font-family:"Vazirmatn","Tahoma",sans-serif}
+.lang-fa .contact-number{text-align:right}
+.lang-fa .stat-card i{right:auto;left:16px}
