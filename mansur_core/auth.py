@@ -5,7 +5,7 @@ import secrets
 import time
 
 from .storage import DomainError, one
-from .units import plate_key
+from .units import add, plate_key
 
 
 EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
@@ -45,7 +45,7 @@ def _public_user(db, user_id):
     return one(db, "SELECT id, name, email, mobile, role, profile_unit_id, created_at FROM users WHERE id = ?", user_id)
 
 
-def register(db, name, email="", mobile="", password="1234", role="operator"):
+def register(db, name, email="", mobile="", password="1234", role="operator", *, link_existing=True):
     name = (name or "کاربر نمونه").strip() or "کاربر نمونه"
     mobile = normalize_mobile(mobile)
     role = role if role in ROLES else "operator"
@@ -56,7 +56,7 @@ def register(db, name, email="", mobile="", password="1234", role="operator"):
     salt, digest = password_hash(password)
     profile_unit_id = None
     if role == "operator":
-        match = db.execute("SELECT id FROM units WHERE mobile = ? ORDER BY status='active' DESC, id LIMIT 1", (mobile,)).fetchone()
+        match = db.execute("SELECT id FROM units WHERE mobile = ? ORDER BY status='active' DESC, id LIMIT 1", (mobile,)).fetchone() if link_existing else None
         if match:
             profile_unit_id = match["id"]
         else:
@@ -65,11 +65,8 @@ def register(db, name, email="", mobile="", password="1234", role="operator"):
                 key = plate_key(plate)
                 if not db.execute("SELECT 1 FROM units WHERE plate_key=? AND status='active'", (key,)).fetchone():
                     break
-            cursor = db.execute(
-                "INSERT INTO units(manager,mobile,plate,plate_key,kind,tons,color,notes) VALUES(?,?,?,?,?,?,?,?)",
-                (name, mobile, plate, key, "telescopic", 50, "زرد", "پروفایل نمونه؛ اطلاعات قابل ویرایش"),
-            )
-            profile_unit_id = cursor.lastrowid
+            unit = add(db, name, mobile, plate, "telescopic", 50, "زرد", "پروفایل نمونه؛ اطلاعات قابل ویرایش")
+            profile_unit_id = unit["id"]
     try:
         cursor = db.execute(
             "INSERT INTO users(name,email,mobile,password_salt,password_hash,role,profile_unit_id) VALUES(?,?,?,?,?,?,?)",

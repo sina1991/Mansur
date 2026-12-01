@@ -45,20 +45,13 @@
           <label id="mobile-wrap" hidden>شماره موبایل
             <input name="mobile" type="tel" autocomplete="tel" placeholder="0912 000 0000">
           </label>
-          <label id="role-wrap" hidden>نقش در نسخهٔ آزمایشی
-            <select name="role">
-              <option value="operator">اپراتور ـ کارمند A</option>
-              <option value="job_manager">مدیر مأموریت ـ کارمند B</option>
-              <option value="admin">مدیر سیستم</option>
-            </select>
-          </label>
           <label>گذرواژه
             <span class="password-field">
               <input name="password" type="password" autocomplete="current-password" minlength="4" required>
               <button class="show-password" type="button" aria-label="نمایش گذرواژه">◉</button>
             </span>
           </label>
-          <p class="hint" id="password-hint" hidden>گذرواژهٔ ساده هم برای نسخهٔ آزمایشی قابل قبول است.</p>
+          <p class="hint" id="password-hint" hidden>حساب اپراتور بدون کد تأیید شماره ساخته می‌شود. گذرواژه می‌تواند ۴ نویسهٔ ساده باشد.</p>
           <button class="submit" type="submit" id="submit">ورود به حساب <span>←</span></button>
         </form>
         <p class="terms">با ادامه، شرایط استفاده و حریم خصوصی Mansur را می‌پذیرید.</p>
@@ -84,10 +77,8 @@
     const nameWrap = document.querySelector("#name-wrap");
     const mobileWrap = document.querySelector("#mobile-wrap");
     const mobileInput = mobileWrap.querySelector("input");
-    const roleWrap = document.querySelector("#role-wrap");
     const loginWrap = document.querySelector("#login-wrap");
     const loginInput = loginWrap.querySelector("input");
-    const nameInput = nameWrap.querySelector("input");
     const password = form.querySelector('[name="password"]');
     const hint = document.querySelector("#password-hint");
     const submit = document.querySelector("#submit");
@@ -97,9 +88,7 @@
       tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.mode === next));
       nameWrap.hidden = !registering;
       mobileWrap.hidden = !registering;
-      roleWrap.hidden = !registering;
       loginWrap.hidden = registering;
-      nameInput.required = registering;
       mobileInput.required = registering;
       loginInput.required = !registering;
       password.autocomplete = registering ? "new-password" : "current-password";

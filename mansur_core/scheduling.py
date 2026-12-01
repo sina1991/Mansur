@@ -1,3 +1,4 @@
+from .execution import start
 from .job import require
 from .storage import document, one, rows
 
@@ -54,3 +55,8 @@ def claim(db, job_id, user):
         "mission_id": job_id, "site": job["site"], "scope": job["scope"],
         "unit": resource, "operator": user["name"],
     })
+
+
+def claim_and_start(db, job_id, user):
+    claim(db, job_id, user)
+    return start(db, job_id, "اپراتور مأموریت را انتخاب و شروع کرد.")

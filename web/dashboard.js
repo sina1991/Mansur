@@ -10,8 +10,12 @@
   var currentPage = "overview";
   var marketplaceSignature = "";
   var role = document.body.dataset.role || "operator";
+  var grants = JSON.parse(document.body.dataset.access || "[]");
+  var operator = role === "operator";
+  titles.users = "Users";
   var lang = localStorage.getItem("mansur-language") || "fa";
   var fa = {
+    "Users":"مدیریت کاربران","Issue mission document":"صدور سند مأموریت","My unit":"یونیت من",
     "Overview":"نمای کلی","Chat simulation":"شبیه‌ساز گفت‌وگو","Units":"یونیت‌ها","Jobs":"ماموریت‌ها","Scheduling":"زمان‌بندی","Safety & documents":"ایمنی و اسناد","Open missions":"ماموریت‌های قابل انتخاب","My profile":"پروفایل من","Execution":"اجرای مأموریت","Finance":"مالی","Reports":"گزارش‌ها",
     "FLEET OPERATIONS":"مدیریت ناوگان","WORKSPACE":"بخش‌ها","OPERATIONS":"عملیات","SYSTEM ONLINE":"سامانه فعال","Pilot · v0.1":"پایلوت · نسخهٔ ۰٫۱","Fleet management workspace":"محیط مدیریت ناوگان","Sign out":"خروج",
     "Active units":"یونیت‌های فعال","Available profiles":"پروفایل‌های موجود","Open jobs":"ماموریت‌های باز","In the workflow":"در جریان کار","In execution":"در حال اجرا","Currently underway":"در حال انجام","Recorded amounts":"مبالغ ثبت‌شده","IRR · ledger total":"ریال · مجموع دفتر مالی",
@@ -142,38 +146,79 @@
       "</tbody></table></div>";
   }
   function render(page) {
-    var allowed = role === "admin"
-      ? ["overview","chat","units","jobs","schedule","safety","execution","finance","reports"]
-      : role === "job_manager"
-        ? ["overview","chat","jobs","schedule","safety","execution","reports"]
-        : ["overview","marketplace","profile","execution","reports"];
-    if (!allowed.includes(page)) page = role === "operator" ? "marketplace" : "overview";
-    document.querySelectorAll(".nav-item").forEach(function (item) { item.hidden = !allowed.includes(item.dataset.page); });
+    var allowed = ["overview", ...grants];
+    if (operator) allowed.push("marketplace", "profile", "units", "execution", "finance", "reports");
+    if (role === "admin") allowed.push("users");
+    if (!(grants.includes("jobs") && grants.includes("issue"))) allowed = allowed.filter(function (key) { return key !== "chat"; });
+    if (!allowed.includes(page)) page = "overview";
+    document.querySelectorAll(".nav-item").forEach(function (item) {
+      var key = item.dataset.page;
+      item.hidden = (["marketplace", "profile"].includes(key) && !operator) || (key === "users" && role !== "admin");
+      item.disabled = !allowed.includes(key);
+    });
     currentPage = page;
     document.querySelectorAll(".nav-item").forEach(function (item) { item.classList.toggle("active", item.dataset.page === page); });
-    document.querySelector("#page-title").textContent = translateText(titles[page]);
+    document.querySelector("#page-title").textContent = translateText(page === "units" && !grants.includes("units") ? "My unit" : titles[page]);
     view.innerHTML = '<div class="loading">' + (lang === "fa" ? "در حال بارگذاری…" : 'Loading ' + titles[page].toLowerCase() + '…') + '</div>';
     var tasks = {
-      overview: renderOverview, units: renderUnits, jobs: renderJobs, schedule: renderSchedule,
+      overview: renderOverview, units: grants.includes("units") ? renderUnits : renderOwnUnit, jobs: renderJobs, schedule: renderSchedule,
       chat: renderChat, safety: renderSafety, marketplace: renderMarketplace, profile: renderProfile,
-      execution: renderExecution, finance: renderFinance, reports: renderReports
+      execution: renderExecution, finance: renderFinance, reports: renderReports, users: renderUsers
     };
     Promise.resolve(tasks[page]()).catch(function (error) {
-      view.innerHTML = '<div class="empty-state"><strong>Could not load this section</strong><p>' + esc(error.message) + "</p></div>";
+      if (currentPage === page) view.innerHTML = '<div class="empty-state"><strong>Could not load this section</strong><p>' + esc(error.message) + "</p></div>";
     });
   }
   function renderOverview() {
-    return api("/api/overview").then(function (data) {
-      var recent = data.recent_jobs.slice().reverse().map(function (job) {
-        return "<tr><td>#"+job.id+"</td><td>"+esc(job.customer)+"</td><td>"+esc(job.site)+"</td><td>"+esc(job.manager || "—")+
-          '</td><td><span class="state '+job.state+'">'+esc(job.state)+'</span></td><td>'+job.priority+"/5</td></tr>";
+    return Promise.all([api("/api/overview"), operator ? api("/api/marketplace") : []]).then(function ([data, offers]) {
+      if (currentPage !== "overview") return;
+      var active = data.active_jobs.map(function (item) {
+        return '<article class="mission-banner"><span class="state in_progress">در حال اجرا</span> <bdi>J-'+item.id+'</bdi>'+
+          '<h3>'+esc(item.customer)+'</h3><p>'+esc(item.site)+' · '+esc(item.kind)+' · '+item.tons+' تن</p>'+
+          '<p>'+esc(item.scope)+'</p><p>اپراتور: '+esc(item.manager)+' · '+esc(formatPlate(item.plate))+'</p>'+
+          (item.started_at ? '<small>شروع: <bdi>'+esc(item.started_at)+'</bdi></small>' : '')+
+          (operator || grants.includes("execution") ? '<div><button class="small-action" data-go="execution">مشاهدهٔ اجرا</button></div>' : '')+'</article>';
       }).join("");
-      view.innerHTML = '<div class="stat-grid"><article class="stat-card"><span>Active units</span><strong>'+data.units+'</strong><small>Available profiles</small><i>▰</i></article>'+
-        '<article class="stat-card"><span>Open jobs</span><strong>'+data.open_jobs+'</strong><small>In the workflow</small><i>▤</i></article>'+
-        '<article class="stat-card"><span>In execution</span><strong>'+data.in_progress+'</strong><small>Currently underway</small><i>↗</i></article>'+
-        '<article class="stat-card"><span>Recorded amounts</span><strong>'+Number(data.balance_irr).toLocaleString()+'</strong><small>IRR · ledger total</small><i>◉</i></article></div>'+
-        '<section class="card"><div class="card-heading"><div><h2>Recent jobs</h2><p>Latest requests and current status</p></div><button class="text-button" data-go="jobs">View jobs →</button></div>'+
-        table(["Job","Customer","Site","Manager","Status","Priority"],recent,"No jobs have been created")+"</section>";
+      var recent = data.recent_jobs.map(function (item) {
+        return '<li><bdi>J-'+item.id+'</bdi> · '+esc(item.customer)+' · <bdi>'+esc((item.finished_at || "").slice(0, 10) || "—")+'</bdi></li>';
+      }).join("");
+      view.innerHTML = '<section class="card"><h2>مأموریت‌های در حال اجرا</h2>'+
+        (active || '<p class="muted">مأموریت فعالی وجود ندارد.</p>')+'</section>'+
+        '<section class="card"><h2>دو مأموریت قبلی</h2>'+
+        (recent ? '<ul class="mission-history">'+recent+'</ul>' : '<p class="muted">هنوز مأموریت پایان‌یافته‌ای وجود ندارد.</p>')+'</section>'+
+        (operator ? marketplaceSection(offers) : "");
+    });
+  }
+  function renderOwnUnit() {
+    return api("/api/profile").then(function (profile) {
+      if (currentPage !== "units") return;
+      var unit = profile.unit;
+      view.innerHTML = '<section class="card"><h2>ویرایش یونیت من · <bdi>U-'+unit.id+'</bdi></h2>'+
+        '<form class="form-grid" id="own-unit-form"><label>نام اپراتور<input name="manager" value="'+esc(unit.manager)+'" required></label>'+
+        '<label>شمارهٔ تماس یونیت<input name="mobile" type="tel" value="'+esc(unit.mobile)+'" required></label>'+
+        '<label>پلاک<input name="plate" value="'+esc(unit.plate)+'" required></label>'+
+        '<label>نوع جرثقیل<input name="kind" value="'+esc(unit.kind)+'" required></label>'+
+        '<label>ظرفیت (تن)<input name="tons" type="number" min="1" value="'+unit.tons+'" required></label>'+
+        '<label>رنگ<input name="color" value="'+esc(unit.color)+'" required></label>'+
+        '<label class="wide">توضیحات<input name="notes" value="'+esc(unit.notes)+'"></label>'+
+        '<button class="primary-button">ذخیرهٔ اطلاعات یونیت</button></form></section>';
+    });
+  }
+  function renderUsers() {
+    return api("/api/users").then(function (accounts) {
+      if (currentPage !== "users") return;
+      var features = ["units","jobs","issue","chat","schedule","safety","execution","finance","reports"];
+      var cards = accounts.map(function (account) {
+        var inputs = features.map(function (permission) {
+          var title = permission === "issue" ? "Issue mission document" : titles[permission];
+          return '<label><input type="checkbox" data-permission="'+permission+'" data-user-id="'+account.id+'" '+
+            (account.permissions.includes(permission) ? "checked " : "")+(account.role === "admin" ? "disabled" : "")+
+            '><span>'+translateText(title)+'</span></label>';
+        }).join("");
+        return '<article class="card"><h3>'+esc(account.name)+'</h3><p><bdi>'+esc(account.mobile)+'</bdi> · '+esc(translateText(account.role))+'</p>'+
+          '<div class="permission-grid">'+inputs+'</div></article>';
+      }).join("");
+      view.innerHTML = '<section class="card"><h2>دسترسی کاربران</h2><p>تغییر هر گزینه فوراً ذخیره می‌شود. برای صدور سند، هر دو گزینهٔ «ماموریت‌ها» و «صدور سند مأموریت» را فعال کنید.</p></section>'+cards;
     });
   }
   function renderChat() {
@@ -195,13 +240,16 @@
     var bubble=document.createElement("div"); bubble.className="chat-bubble "+roleName; bubble.textContent=message; transcript.appendChild(bubble);
     transcript.scrollTop=transcript.scrollHeight; saveChat(roleName,message);
   }
-  function renderMarketplace() {
-    return api("/api/marketplace").then(function (offers) {
+  function marketplaceSection(offers) {
       marketplaceSignature=offers.map(function (item) { return item.id; }).join(",");
       var cards = offers.map(function (item) {
         return '<article class="mission-offer"><div class="offer-top"><span class="state issued">ابلاغ‌شده</span><strong>J-'+item.id+'</strong></div><h3>'+esc(item.customer)+'</h3><p>'+esc(item.site)+' · '+esc(item.scope)+'</p><div class="offer-details"><span>'+item.tons+' تن · '+esc(item.kind)+'</span><span>اولویت '+item.priority+'/5</span></div><button class="primary-button" data-claim="'+item.id+'">Select and start</button></article>';
       }).join("");
-      view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Available missions</h2><p>فقط مأموریت‌هایی نمایش داده می‌شوند که با ظرفیت پروفایل شما سازگارند.</p></div></div><div class="offer-grid">'+(cards||'<div class="empty-state"><strong>No eligible missions are available right now.</strong></div>')+'</div></section>';
+      return '<section class="card"><div class="card-heading"><div><h2>Available missions</h2><p>فقط مأموریت‌هایی نمایش داده می‌شوند که با ظرفیت پروفایل شما سازگارند.</p></div></div><div class="offer-grid">'+(cards||'<div class="empty-state"><strong>No eligible missions are available right now.</strong></div>')+'</div></section>';
+  }
+  function renderMarketplace() {
+    return api("/api/marketplace").then(function (offers) {
+      if (currentPage === "marketplace") view.innerHTML = marketplaceSection(offers);
     });
   }
   function renderProfile() {
@@ -282,7 +330,8 @@
       var rows = jobs.map(function (j) {
         return '<tr><td>J-'+j.id+'</td><td>'+esc(j.customer)+'</td><td>'+esc(j.site)+'</td><td>'+esc(j.kind)+' · '+j.tons+' t</td>'+
           '<td>'+j.priority+'/5</td><td><span class="state '+j.state+'">'+j.state+'</span></td><td>'+
-          (j.state === "requested" ? '<button class="small-action" data-edit-job="'+j.id+'">Edit</button> <button class="small-action" data-issue="'+j.id+'">Issue mission</button>' : "—")+"</td></tr>";
+          (j.state === "requested" ? '<button class="small-action" data-edit-job="'+j.id+'">Edit</button>' +
+            (grants.includes("issue") ? ' <button class="small-action" data-issue="'+j.id+'">Issue mission</button>' : "") : "—")+"</td></tr>";
       }).join("");
       view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>New mission request</h2><p>Customer requirements and priority</p></div></div>'+
         '<form class="form-grid" id="job-form"><label>Customer<input name="customer" value="شرکت نمونه" required></label><label>Site<input name="site" value="پروژهٔ نمونه" required></label>'+
@@ -294,9 +343,8 @@
     });
   }
   function renderSchedule() {
-    return Promise.all([api("/api/schedule"),api("/api/units")]).then(function (data) {
-      units = data[1];
-      var rows = data[0].map(function (j) {
+    return api("/api/schedule").then(function (data) {
+      var rows = data.map(function (j) {
         return '<tr><td>J-'+j.id+'</td><td>'+esc(j.customer)+'</td><td>'+esc(j.site)+'</td><td>'+esc(j.kind)+' · '+j.tons+' t</td>'+
           '<td>'+j.priority+'/5</td><td><button class="small-action" data-propose="'+j.id+'">Find units</button></td></tr>';
       }).join("");
@@ -306,7 +354,7 @@
     });
   }
   function renderExecution() {
-    return Promise.all([api("/api/jobs"),api("/api/execution")]).then(function (data) {
+    return Promise.all([api("/api/execution-jobs"),api("/api/execution")]).then(function (data) {
       var active = data[0].filter(function (j) { return ["assigned","in_progress"].includes(j.state); });
       var rows = data[1].map(function (e) {
         return '<tr><td>J-'+e.job_id+'</td><td>'+esc(e.manager)+'</td><td>'+esc(e.plate)+'</td><td>'+esc(e.event)+'</td>'+
@@ -324,15 +372,16 @@
     });
   }
   function renderFinance(unitId) {
-    return Promise.all([api("/api/finance"),api("/api/units")]).then(function (data) {
+    var globalLedger = grants.includes("finance");
+    return Promise.all([api("/api/finance"),globalLedger ? api("/api/finance-units") : []]).then(function (data) {
       var rows = data[0].map(function (x) {
         return '<tr><td>J-'+x.job_id+'</td><td>U-'+x.unit_id+'</td><td>'+esc(x.manager)+'</td><td>'+plateBadge(x.plate)+'</td>'+
           '<td>'+Number(x.amount_irr).toLocaleString()+' IRR</td><td>'+esc(x.posted_at)+'</td></tr>';
       }).join("");
       var options = data[1].map(function (u) { return '<option value="'+u.id+'" '+(Number(unitId)===Number(u.id)?"selected":"")+'>U-'+u.id+' · '+esc(u.manager)+' · '+esc(formatPlate(u.plate))+'</option>'; }).join("");
       view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Financial ledger</h2><p>Amounts posted to the unit profile assigned to each mission</p></div></div>'+
-        '<form class="form-grid" id="finance-unit-form"><label class="wide">Select a unit<select name="unit_id" required><option value="">Select a unit</option>'+options+'</select></label><button class="primary-button" type="button" data-load-finance>Load statement</button></form>'+
-        '<div id="unit-statement" class="unit-statement">'+(unitId?"Loading statement…":"Choose a unit to load its financial statement.")+'</div>'+
+        (globalLedger ? '<form class="form-grid" id="finance-unit-form"><label class="wide">Select a unit<select name="unit_id" required><option value="">Select a unit</option>'+options+'</select></label><button class="primary-button" type="button" data-load-finance>Load statement</button></form>'+
+        '<div id="unit-statement" class="unit-statement">'+(unitId?"Loading statement…":"Choose a unit to load its financial statement.")+'</div>' : "")+
         table(["Job","Unit","Manager","Plate","Amount","Posted"],rows,"No financial entries yet")+"</section>";
       if (unitId) return api("/api/finance?unit_id="+encodeURIComponent(unitId)).then(function (statement) {
         var entries = statement.entries.map(function (x) { return '<tr><td>J-'+x.job_id+'</td><td>'+Number(x.amount_irr).toLocaleString()+' IRR</td><td>'+esc(x.posted_at)+'</td></tr>'; }).join("");
@@ -342,10 +391,44 @@
     });
   }
   function renderReports() {
-    view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Data explorer</h2><p>Filter records from the Mansur database</p></div></div>'+
-      '<form class="form-grid" id="report-form"><label>Dataset<select name="dataset"><option>units</option><option>unit-drafts</option><option>unit-changes</option><option>jobs</option><option>job-changes</option><option>assignments</option><option>documents</option><option>execution</option><option>finance</option></select></label>'+
-      '<label class="wide">Filter expression<input name="filter" placeholder="status=active · tons>=50 · manager~Ali"></label><button class="primary-button">Run report</button></form></section>'+
-      '<section class="card"><div class="card-heading"><div><h2>Results</h2><p>Matching SQLite records</p></div></div><pre class="json-output" id="report-output">Choose a dataset and run a report.</pre></section>';
+    return api("/api/report-options").then(function (options) {
+      if (currentPage !== "reports") return;
+      var labels = {units:"یونیت‌ها","unit-drafts":"پیش‌نویس یونیت‌ها","unit-changes":"تغییرات یونیت",
+        jobs:"مأموریت‌ها","job-changes":"تغییرات مأموریت",assignments:"تخصیص‌ها",documents:"اسناد مأموریت",
+        execution:"گزارش اجرا",finance:"سوابق مالی"};
+      var choices = Object.entries(options).map(function ([scope, datasets]) {
+        if (!datasets.length) return "";
+        return '<optgroup label="'+(scope === "own" ? "سوابق من" : "گزارش‌های سراسری")+'">'+datasets.map(function (dataset) {
+          return '<option value="'+scope+':'+dataset+'">'+labels[dataset]+'</option>';
+        }).join("")+'</optgroup>';
+      }).join("");
+      view.innerHTML = '<section class="card"><h2>گزارش‌ها</h2>'+
+        (choices ? '<form class="form-grid" id="report-form"><label>نوع گزارش<select name="dataset">'+choices+'</select></label>'+
+        '<label>فیلتر اختیاری<input name="filter" placeholder="state=completed"></label>'+
+        '<button class="primary-button">دریافت گزارش</button><a class="small-action" id="report-download" hidden>دانلود JSON</a></form>' :
+        '<p class="muted">گزارشی برای دسترسی فعلی شما فعال نیست.</p>')+'</section>'+
+        (choices ? '<section class="card"><h2>نتیجه</h2><div id="report-output">نوع گزارش را انتخاب کنید.</div></section>' : "");
+    });
+  }
+
+  function reportTable(result) {
+    if (!result.length) return '<p class="muted">رکوردی برای این گزارش پیدا نشد.</p>';
+    var labels = {id:"شناسه",job_id:"مأموریت",unit_id:"یونیت",manager:"اپراتور",mobile:"موبایل",
+      plate:"پلاک",customer:"مشتری",site:"محل",state:"وضعیت",event:"رویداد",action:"عملیات",
+      kind:"نوع",tons:"ظرفیت",amount_irr:"مبلغ (ریال)",balance_irr:"مانده (ریال)",note:"یادداشت",
+      created_at:"زمان ثبت",posted_at:"زمان ثبت مالی",changed_at:"زمان تغییر",
+      assigned_at:"زمان تخصیص",body:"سند",snapshot:"جزئیات تغییر"};
+    var fields = Object.keys(labels).filter(function (key) { return Object.hasOwn(result[0], key); });
+    var body = result.map(function (record) {
+      return "<tr>"+fields.map(function (key) {
+        var value = record[key];
+        if (value && typeof value === "object") {
+          return '<td><details><summary>مشاهده</summary><pre>'+esc(JSON.stringify(value, null, 2))+'</pre></details></td>';
+        }
+        return "<td>"+esc(value == null ? "—" : translateText(String(value)))+"</td>";
+      }).join("")+"</tr>";
+    }).join("");
+    return table(fields.map(function (key) { return labels[key]; }), body);
   }
 
   view.addEventListener("submit", function (event) {
@@ -371,6 +454,12 @@
       try { data.plate = composePlate(form); } catch (error) { notify(error.message, true); return; }
       ["plate_two","plate_letter","plate_three","plate_region"].forEach(function (field) { delete data[field]; });
       task = api("/api/units",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Unit profile created."); return renderUnits(); });
+    } else if (form.id === "own-unit-form") {
+      data.tons = Number(data.tons);
+      task = api("/api/profile",{method:"POST",body:JSON.stringify(data)}).then(function () {
+        notify("اطلاعات یونیت ذخیره شد.");
+        if (currentPage === "units") return renderOwnUnit();
+      });
     } else if (form.id === "unit-edit-form") {
       data.action = "edit";
       data.unit_id = Number(data.unit_id);
@@ -391,14 +480,36 @@
       if (data.action === "finish") { data.minutes = Number(data.minutes); data.amount_irr = Number(data.amount_irr); }
       task = api("/api/execution",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Execution update saved."); return renderExecution(); });
     } else if (form.id === "report-form") {
-      var query = new URLSearchParams({dataset:data.dataset});
+      var [scope, dataset] = data.dataset.split(":");
+      var query = new URLSearchParams({scope:scope,dataset:dataset});
       if (data.filter.trim()) query.set("filter",data.filter.trim());
-      task = api("/api/reports?"+query).then(function (result) { document.querySelector("#report-output").textContent=JSON.stringify(result,null,2); });
+      var download = form.querySelector("#report-download");
+      download.hidden = true;
+      task = api("/api/reports?"+query).then(function (result) {
+        if (!form.isConnected) return;
+        var content = JSON.stringify(result,null,2);
+        view.querySelector("#report-output").innerHTML = reportTable(result);
+        download.href = "data:application/json;charset=utf-8,"+encodeURIComponent(content);
+        download.download = "mansur-"+dataset+".json";
+        download.hidden = false;
+      });
     }
     if (task) task.catch(function (error) { notify(error.message,true); });
   });
 
   view.addEventListener("change", function (event) {
+    if (event.target.dataset.permission) {
+      var checkbox = event.target;
+      var enabled = checkbox.checked;
+      checkbox.disabled = true;
+      api("/api/users",{method:"POST",body:JSON.stringify({
+        permission:checkbox.dataset.permission, user_id:Number(checkbox.dataset.userId), enabled:enabled
+      })}).then(function () { notify("دسترسی ذخیره شد."); }).catch(function (error) {
+        checkbox.checked = !enabled;
+        notify(error.message,true);
+      }).finally(function () { checkbox.disabled = false; });
+      return;
+    }
     if (event.target.name === "draft_id") {
       var option = event.target.selectedOptions[0];
       var form = document.querySelector("#draft-form");
@@ -438,10 +549,10 @@
         appendChat("assistant", lines.length ? "حساب‌های نمونهٔ تازه ساخته‌شده (گذرواژه 1234):\n"+lines.join("\n") : "حساب‌های نمونه از قبل وجود دارند؛ گذرواژه‌های قبلی تغییر نکرده‌اند."); notify("Demo data seeded");
       });
     } else if (button.dataset.claim) {
-      var claimedJob=Number(button.dataset.claim);
-      task = api("/api/claim",{method:"POST",body:JSON.stringify({job_id:claimedJob})})
-        .then(function () { return api("/api/execution",{method:"POST",body:JSON.stringify({action:"start",job_id:claimedJob,note:"اپراتور مأموریت را انتخاب و شروع کرد."})}); })
-        .then(function () { notify("مأموریت انتخاب و فعال شد."); return renderMarketplace(); });
+      button.disabled = true;
+      task = api("/api/claim",{method:"POST",body:JSON.stringify({job_id:Number(button.dataset.claim)})})
+        .then(function () { notify("مأموریت انتخاب و فعال شد."); render("overview"); })
+        .finally(function () { button.disabled = false; });
     } else if (button.dataset.loadFinance) {
       var selectedUnit = document.querySelector('#finance-unit-form [name="unit_id"]').value;
       if (!selectedUnit) { notify("Select a unit", true); return; }
@@ -524,12 +635,14 @@
     render(currentPage);
   });
   applyLanguage();
-  render(role === "operator" ? "marketplace" : "overview");
+  render("overview");
   if (role === "operator") setInterval(function () {
-    if (currentPage !== "marketplace") return;
+    if (!["overview","marketplace"].includes(currentPage)) return;
     api("/api/marketplace").then(function (offers) {
       var signature=offers.map(function (item) { return item.id; }).join(",");
-      if (signature !== marketplaceSignature) renderMarketplace();
+      if (signature === marketplaceSignature) return;
+      if (currentPage === "overview") return renderOverview();
+      if (currentPage === "marketplace") return renderMarketplace();
     }).catch(function () {});
   }, 10000);
 })();

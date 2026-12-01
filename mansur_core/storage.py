@@ -23,7 +23,7 @@ def database(path):
             ).fetchone()
             if legacy:
                 raise DomainError("Legacy prototype database. Use a new --db path; the original database is preserved.")
-        elif version not in {1, 2, 3, 4, 5}:
+        elif version not in {1, 2, 3, 4, 5, 6}:
             raise DomainError(f"Unsupported database version {version}.")
         if version < 4:
             schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
@@ -40,6 +40,19 @@ def database(path):
             if "operator_user_id" not in assignment_columns:
                 db.execute("ALTER TABLE assignments ADD COLUMN operator_user_id INTEGER REFERENCES users(id)")
             db.execute("PRAGMA user_version = 5")
+            db.commit()
+            version = 5
+        if version < 6:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS user_permissions (
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    permission TEXT NOT NULL,
+                    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+                    PRIMARY KEY (user_id, permission)
+                )
+            """)
+            db.execute("PRAGMA user_version = 6")
             db.commit()
         db.execute("BEGIN IMMEDIATE")
         with db:

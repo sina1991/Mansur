@@ -4,8 +4,8 @@ import os
 import sqlite3
 import sys
 
-from . import auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, units
-from .storage import DomainError, database, one, rows
+from . import access, auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, units
+from .storage import DomainError, database, one
 from .web import serve as serve_web
 
 
@@ -37,17 +37,38 @@ def claim_for_user(db, job_id, user_id):
     return scheduling.claim(db, job_id, one(db, "SELECT id, name, role, profile_unit_id FROM users WHERE id = ?", user_id))
 
 
+def claim_and_start_for_user(db, job_id, user_id):
+    return scheduling.claim_and_start(db, job_id, one(db, "SELECT id, name, role, profile_unit_id FROM users WHERE id = ?", user_id))
+
+
 def create_user(db, name, mobile, password, role):
     return auth.register(db, name, "", mobile, password, role)
 
 
-def list_users(db):
-    return rows(db, "SELECT id,name,mobile,role,profile_unit_id,created_at FROM users ORDER BY id")
+def change_access(db, user_id, permission, state):
+    return access.set_permission(db, user_id, permission, state == "on")
+
+
+def edit_profile(db, user_id, **fields):
+    return profiles.update_unit(db, one(db, "SELECT id, profile_unit_id FROM users WHERE id = ?", user_id),
+                                **{key: value for key, value in fields.items() if value is not None})
 
 
 def show_profile(db, user_id):
     user = one(db, "SELECT id,name,role,profile_unit_id FROM users WHERE id = ?", user_id)
     return profiles.profile(db, user)
+
+
+def user_overview(db, user_id):
+    user = one(db, "SELECT id, role, profile_unit_id FROM users WHERE id = ?", user_id)
+    user["permissions"] = access.permissions(db, user)
+    return profiles.overview(db, user)
+
+
+def user_report(db, user_id, dataset, scope, filters=None):
+    user = one(db, "SELECT id, role, profile_unit_id FROM users WHERE id = ?", user_id)
+    user["permissions"] = access.permissions(db, user)
+    return profiles.visible_report(db, user, dataset, filters, scope)
 
 
 def simulate_mission(db, customer, site, kind, tons, scope, priority):
@@ -70,6 +91,7 @@ def parser():
                     ("tons", ID), ("scope", TEXT), ("priority", integer(1, 5), 3)),
             "issue": (job.issue, ("job_id", ID)),
             "claim": (claim_for_user, ("job_id", ID), ("user_id", ID)),
+            "claim-start": (claim_and_start_for_user, ("job_id", ID), ("user_id", ID)),
             "edit": (job.edit, ("job_id", ID), ("customer", TEXT, None), ("site", TEXT, None),
                      ("kind", TEXT, None), ("tons", ID, None), ("scope", TEXT, None),
                      ("priority", integer(1, 5), None)),
@@ -115,9 +137,17 @@ def parser():
         "user": {
             "add": (create_user, ("name", TEXT), ("mobile", TEXT), ("password", TEXT),
                     ("role", ("admin", "job_manager", "operator"), "operator")),
-            "show": (list_users,),
+            "show": (access.list_users,),
+            "access": (change_access, ("user_id", ID), ("permission", access.PERMISSIONS), ("state", ("on", "off"))),
         },
-        "profile": {"show": (show_profile, ("user_id", ID)),},
+        "profile": {
+            "show": (show_profile, ("user_id", ID)),
+            "overview": (user_overview, ("user_id", ID)),
+            "report": (user_report, ("user_id", ID), ("dataset", tuple(reports.SOURCES)), ("scope", ("own", "global"), "own")),
+            "edit": (edit_profile, ("user_id", ID), ("manager", TEXT, None), ("mobile", TEXT, None),
+                     ("plate", TEXT, None), ("kind", TEXT, None), ("tons", ID, None),
+                     ("color", TEXT, None), ("notes", str, None)),
+        },
         "demo": {"seed": (demo.seed,)},
         "simulate": {
             "mission": (simulate_mission,
@@ -161,7 +191,7 @@ def parser():
                 if name in {"from_date", "to_date"}:
                     flags.append("--" + name.split("_")[0])
                 command.add_argument(*flags, dest=name, **options)
-            if handler in {reports.report, reports.search}:
+            if handler in {reports.report, reports.search, user_report}:
                 command.add_argument("--filter", dest="filters", action="append", metavar="FIELD=VALUE")
     return root
 
