@@ -46,7 +46,18 @@ def issue(db, job_id):
     job = require(db, job_id, "requested")
     db.execute("UPDATE jobs SET state = 'issued' WHERE id = ?", (job_id,))
     job["state"] = "issued"
-    return document(db, job_id, "mission", job)
+    mission = document(db, job_id, "mission", {**job, "demo_record": True})
+    document(db, job_id, "safety", {
+        "demo_only": True,
+        "status": "pending",
+        "review_note": "مقدار پیش‌فرض پایلوت؛ پیش از اجرای واقعی باید بررسی شود.",
+        "checklist": [
+            {"item": "مدارک جرثقیل", "status": "not_checked"},
+            {"item": "بازرسی و نگهداری", "status": "not_checked"},
+            {"item": "شرایط ایمنی محل", "status": "not_checked"},
+        ],
+    })
+    return mission
 
 
 def show(db, job_id=None):

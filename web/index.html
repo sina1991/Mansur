@@ -24,7 +24,7 @@
     </aside>
     <section class="panel">
       <header class="topline">
-        <span class="secure"><i></i> دسترسی امن</span>
+        <span class="secure"><i></i> حساب آزمایشی</span>
         <span class="locale">FA <b>⌄</b></span>
       </header>
       <div id="auth" class="auth">
@@ -42,19 +42,23 @@
           <label id="login-wrap">ایمیل یا شماره موبایل
             <input name="login" autocomplete="username" placeholder="name@example.com یا 0912..." required>
           </label>
-          <label id="email-wrap" hidden>ایمیل
-            <input name="email" type="email" autocomplete="email" placeholder="name@example.com">
-          </label>
           <label id="mobile-wrap" hidden>شماره موبایل
             <input name="mobile" type="tel" autocomplete="tel" placeholder="0912 000 0000">
           </label>
+          <label id="role-wrap" hidden>نقش در نسخهٔ آزمایشی
+            <select name="role">
+              <option value="operator">اپراتور ـ کارمند A</option>
+              <option value="job_manager">مدیر مأموریت ـ کارمند B</option>
+              <option value="admin">مدیر سیستم</option>
+            </select>
+          </label>
           <label>گذرواژه
             <span class="password-field">
-              <input name="password" type="password" autocomplete="current-password" minlength="12" required>
+              <input name="password" type="password" autocomplete="current-password" minlength="4" required>
               <button class="show-password" type="button" aria-label="نمایش گذرواژه">◉</button>
             </span>
           </label>
-          <p class="hint" id="password-hint" hidden>حداقل ۱۲ نویسه</p>
+          <p class="hint" id="password-hint" hidden>گذرواژهٔ ساده هم برای نسخهٔ آزمایشی قابل قبول است.</p>
           <button class="submit" type="submit" id="submit">ورود به حساب <span>←</span></button>
         </form>
         <p class="terms">با ادامه، شرایط استفاده و حریم خصوصی Mansur را می‌پذیرید.</p>
@@ -80,8 +84,7 @@
     const nameWrap = document.querySelector("#name-wrap");
     const mobileWrap = document.querySelector("#mobile-wrap");
     const mobileInput = mobileWrap.querySelector("input");
-    const emailWrap = document.querySelector("#email-wrap");
-    const emailInput = emailWrap.querySelector("input");
+    const roleWrap = document.querySelector("#role-wrap");
     const loginWrap = document.querySelector("#login-wrap");
     const loginInput = loginWrap.querySelector("input");
     const nameInput = nameWrap.querySelector("input");
@@ -94,11 +97,10 @@
       tabs.forEach(tab => tab.classList.toggle("active", tab.dataset.mode === next));
       nameWrap.hidden = !registering;
       mobileWrap.hidden = !registering;
-      emailWrap.hidden = !registering;
+      roleWrap.hidden = !registering;
       loginWrap.hidden = registering;
       nameInput.required = registering;
       mobileInput.required = registering;
-      emailInput.required = registering;
       loginInput.required = !registering;
       password.autocomplete = registering ? "new-password" : "current-password";
       hint.hidden = !registering;
@@ -114,7 +116,7 @@
       document.querySelector("#auth").hidden = true;
       document.querySelector("#home").hidden = false;
       document.querySelector("#user-name").textContent = user.name;
-      document.querySelector("#user-email").textContent = user.email;
+      document.querySelector("#user-email").textContent = user.role;
       document.querySelector("#user-mobile").textContent = user.mobile;
     }
     const message = {{message_json}};

@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS job_changes (
 CREATE TABLE IF NOT EXISTS assignments (
     job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
     unit_id INTEGER NOT NULL REFERENCES units(id),
+    operator_user_id INTEGER REFERENCES users(id),
     manager TEXT NOT NULL,
     plate TEXT NOT NULL,
     plate_key TEXT NOT NULL,
@@ -108,6 +109,8 @@ CREATE TABLE IF NOT EXISTS users (
     mobile TEXT NOT NULL UNIQUE,
     password_salt TEXT NOT NULL,
     password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin', 'job_manager', 'operator')),
+    profile_unit_id INTEGER REFERENCES units(id),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE TABLE IF NOT EXISTS web_sessions (

@@ -5,12 +5,14 @@ import secrets
 import time
 
 from .storage import DomainError, one
+from .units import plate_key
 
 
 EMAIL = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 MOBILE = re.compile(r"^(?:09[0-9]{9}|\+[1-9][0-9]{7,14})$")
-ITERATIONS = 310_000
-SESSION_SECONDS = 60 * 60 * 12
+ROLES = {"admin", "job_manager", "operator"}
+ITERATIONS = 120_000
+SESSION_SECONDS = 60 * 60 * 24 * 7
 
 
 def normalize_email(value):
@@ -26,53 +28,74 @@ def normalize_mobile(value):
     if re.fullmatch(r"09[0-9]{9}", value):
         value = "+98" + value[1:]
     if not MOBILE.fullmatch(value):
-        raise DomainError("شماره موبایل معتبر نیست.")
+        raise DomainError("شماره موبایل را وارد کنید؛ برای نمونه 09120000000.")
     return value
 
 
 def password_hash(password, salt=None):
-    if len(password) < 12:
-        raise DomainError("گذرواژه باید حداقل ۱۲ نویسه باشد.")
+    password = str(password)
+    if len(password) < 4:
+        raise DomainError("گذرواژهٔ آزمایشی باید دست‌کم ۴ نویسه باشد.")
     salt = salt or secrets.token_bytes(16)
     derived = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, ITERATIONS)
     return salt.hex(), derived.hex()
 
 
-def register(db, name, email, mobile, password):
-    if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
-        raise DomainError("ثبت‌نام این نصب بسته است. از حساب موجود وارد شوید.")
-    name = name.strip()
-    if not name:
-        raise DomainError("نام را وارد کنید.")
-    email = normalize_email(email)
+def _public_user(db, user_id):
+    return one(db, "SELECT id, name, email, mobile, role, profile_unit_id, created_at FROM users WHERE id = ?", user_id)
+
+
+def register(db, name, email="", mobile="", password="1234", role="operator"):
+    name = (name or "کاربر نمونه").strip() or "کاربر نمونه"
     mobile = normalize_mobile(mobile)
+    role = role if role in ROLES else "operator"
+    if email and email.strip():
+        email = normalize_email(email)
+    else:
+        email = f"pilot.{mobile.replace('+', '')}@mansur.local"
     salt, digest = password_hash(password)
+    profile_unit_id = None
+    if role == "operator":
+        match = db.execute("SELECT id FROM units WHERE mobile = ? ORDER BY status='active' DESC, id LIMIT 1", (mobile,)).fetchone()
+        if match:
+            profile_unit_id = match["id"]
+        else:
+            while True:
+                plate = f"{secrets.randbelow(100):02d} ع {secrets.randbelow(1000):03d} ایران{secrets.randbelow(100):02d}"
+                key = plate_key(plate)
+                if not db.execute("SELECT 1 FROM units WHERE plate_key=? AND status='active'", (key,)).fetchone():
+                    break
+            cursor = db.execute(
+                "INSERT INTO units(manager,mobile,plate,plate_key,kind,tons,color,notes) VALUES(?,?,?,?,?,?,?,?)",
+                (name, mobile, plate, key, "telescopic", 50, "زرد", "پروفایل نمونه؛ اطلاعات قابل ویرایش"),
+            )
+            profile_unit_id = cursor.lastrowid
     try:
         cursor = db.execute(
-            "INSERT INTO users(name, email, mobile, password_salt, password_hash) VALUES (?, ?, ?, ?, ?)",
-            (name, email, mobile, salt, digest),
+            "INSERT INTO users(name,email,mobile,password_salt,password_hash,role,profile_unit_id) VALUES(?,?,?,?,?,?,?)",
+            (name, email, mobile, salt, digest, role, profile_unit_id),
         )
     except Exception as error:
         if "UNIQUE constraint failed" in str(error):
-            raise DomainError("این ایمیل یا شماره موبایل قبلاً ثبت شده است.") from error
+            raise DomainError("این شماره موبایل قبلاً حساب دارد؛ با همان شماره وارد شوید.") from error
         raise
-    return one(db, "SELECT id, name, email, mobile, created_at FROM users WHERE id = ?", cursor.lastrowid)
+    return _public_user(db, cursor.lastrowid)
 
 
 def authenticate(db, login, password):
-    login = login.strip()
+    login = (login or "").strip()
     if "@" in login:
         login = normalize_email(login)
     else:
         login = normalize_mobile(login)
     row = db.execute("SELECT * FROM users WHERE email = ? OR mobile = ?", (login, login)).fetchone()
     if row is None:
-        hashlib.pbkdf2_hmac("sha256", password.encode(), bytes(16), ITERATIONS)
-        raise DomainError("اطلاعات ورود نادرست است.")
-    actual = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(row["password_salt"]), ITERATIONS)
+        hashlib.pbkdf2_hmac("sha256", str(password).encode(), bytes(16), ITERATIONS)
+        raise DomainError("شماره یا گذرواژه درست نیست.")
+    actual = hashlib.pbkdf2_hmac("sha256", str(password).encode(), bytes.fromhex(row["password_salt"]), ITERATIONS)
     if not hmac.compare_digest(actual.hex(), row["password_hash"]):
-        raise DomainError("اطلاعات ورود نادرست است.")
-    return one(db, "SELECT id, name, email, mobile, created_at FROM users WHERE id = ?", row["id"])
+        raise DomainError("شماره یا گذرواژه درست نیست.")
+    return _public_user(db, row["id"])
 
 
 def create_session(db, user_id):
@@ -90,13 +113,11 @@ def session_user(db, token):
         return None
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     row = db.execute("""
-        SELECT u.id, u.name, u.email, u.mobile, u.created_at
+        SELECT u.id, u.name, u.email, u.mobile, u.role, u.profile_unit_id, u.created_at
         FROM web_sessions s JOIN users u ON u.id = s.user_id
         WHERE s.token_hash = ? AND s.expires_at > ?
     """, (token_hash, int(time.time()))).fetchone()
-    if row is None:
-        return None
-    return dict(row)
+    return dict(row) if row is not None else None
 
 
 def revoke_session(db, token):

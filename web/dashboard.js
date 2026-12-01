@@ -6,12 +6,14 @@
   var units = [];
   var jobs = [];
   var selectedUnitId = null;
-  var titles = {overview:"Overview",units:"Units",jobs:"Jobs",schedule:"Scheduling",execution:"Execution",finance:"Finance",reports:"Reports"};
+  var titles = {overview:"Overview",chat:"Chat simulation",units:"Units",jobs:"Jobs",schedule:"Scheduling",safety:"Safety & documents",marketplace:"Open missions",profile:"My profile",execution:"Execution",finance:"Finance",reports:"Reports"};
   var currentPage = "overview";
-  var lang = localStorage.getItem("mansur-language") || "en";
+  var marketplaceSignature = "";
+  var role = document.body.dataset.role || "operator";
+  var lang = localStorage.getItem("mansur-language") || "fa";
   var fa = {
-    "Overview":"نمای کلی","Units":"یونیت‌ها","Jobs":"ماموریت‌ها","Scheduling":"نوبت‌دهی","Execution":"اجرای ماموریت","Finance":"مالی","Reports":"گزارش‌ها",
-    "FLEET OPERATIONS":"مدیریت ناوگان","WORKSPACE":"بخش‌ها","OPERATIONS":"عملیات","SYSTEM ONLINE":"سامانه فعال","Prototype · v0.2":"نمونه اولیه · نسخه ۰٫۲","Fleet management workspace":"محیط مدیریت ناوگان","Sign out":"خروج",
+    "Overview":"نمای کلی","Chat simulation":"شبیه‌ساز گفت‌وگو","Units":"یونیت‌ها","Jobs":"ماموریت‌ها","Scheduling":"زمان‌بندی","Safety & documents":"ایمنی و اسناد","Open missions":"ماموریت‌های قابل انتخاب","My profile":"پروفایل من","Execution":"اجرای مأموریت","Finance":"مالی","Reports":"گزارش‌ها",
+    "FLEET OPERATIONS":"مدیریت ناوگان","WORKSPACE":"بخش‌ها","OPERATIONS":"عملیات","SYSTEM ONLINE":"سامانه فعال","Pilot · v0.1":"پایلوت · نسخهٔ ۰٫۱","Fleet management workspace":"محیط مدیریت ناوگان","Sign out":"خروج",
     "Active units":"یونیت‌های فعال","Available profiles":"پروفایل‌های موجود","Open jobs":"ماموریت‌های باز","In the workflow":"در جریان کار","In execution":"در حال اجرا","Currently underway":"در حال انجام","Recorded amounts":"مبالغ ثبت‌شده","IRR · ledger total":"ریال · مجموع دفتر مالی",
     "Recent jobs":"ماموریت‌های اخیر","Latest requests and current status":"آخرین درخواست‌ها و وضعیت فعلی","View jobs →":"مشاهده ماموریت‌ها ←","Job":"ماموریت","Customer":"مشتری","Site":"محل اجرا","Manager":"مدیر","Status":"وضعیت","Priority":"اولویت","No jobs have been created":"هنوز ماموریتی ثبت نشده","No records yet":"هنوز رکوردی وجود ندارد",
     "Imported profile drafts":"پیش‌نویس پروفایل‌های واردشده","profiles require manager review before they can be assigned":"پروفایل نیازمند بررسی مدیر پیش از تخصیص است","No pending drafts":"پیش‌نویسی در انتظار بررسی نیست","Source specification":"مشخصات ثبت‌شده","Capacity from source":"ظرفیت ثبت‌شده","Missing":"نامشخص","Possible duplicate specification":"مشخصات احتمالاً تکراری است","Import the extracted workbook rows from the terminal with mansur -unit -import-source. Drafts stay out of scheduling until completed.":"ردیف‌های فایل اکسل را از ترمینال وارد کنید. پیش‌نویس‌ها تا زمان تکمیل در نوبت‌دهی استفاده نمی‌شوند.",
@@ -27,7 +29,8 @@
     "Save mission changes":"ذخیره تغییرات ماموریت","Mission request updated.":"درخواست ماموریت ویرایش شد.","Mission request updated.":"درخواست ماموریت ویرایش شد.","Load statement":"بارگذاری صورت‌حساب","Choose a unit to load its financial statement.":"برای مشاهده صورت‌حساب، یونیت را انتخاب کنید.","Loading statement…":"در حال بارگذاری صورت‌حساب…","No financial entries for this unit":"برای این یونیت رکورد مالی وجود ندارد",
     "Data explorer":"جست‌وجوی داده‌ها","Filter records from the Mansur database":"فیلتر رکوردهای پایگاه داده منصور","Dataset":"مجموعه‌داده","Filter expression":"عبارت فیلتر","status=active · tons>=50 · manager~Ali":"status=active · tons>=50 · manager~Ali","Run report":"اجرای گزارش","Results":"نتایج","Matching SQLite records":"رکوردهای منطبق در SQLite","Choose a dataset and run a report.":"یک مجموعه‌داده انتخاب و گزارش را اجرا کنید.",
     "Could not load this section":"بارگذاری این بخش انجام نشد","Request failed":"درخواست ناموفق بود","Draft completed and added to the active unit list.":"پیش‌نویس تکمیل و به فهرست یونیت‌های فعال افزوده شد.","Unit profile created.":"پروفایل یونیت ثبت شد.","Unit profile updated.":"پروفایل یونیت ویرایش شد.","Unit status updated.":"وضعیت یونیت به‌روزرسانی شد.","Mission request created.":"درخواست ماموریت ثبت شد.","Mission document issued.":"سند ماموریت ابلاغ شد.","Execution update saved.":"گزارش اجرا ذخیره شد.","Unit assigned and dispatch document created.":"یونیت تخصیص یافت و سند ابلاغ ساخته شد.",
-    "requested":"درخواست‌شده","issued":"ابلاغ‌شده","assigned":"تخصیص‌یافته","in_progress":"درحال‌اجرا","completed":"تکمیل‌شده","active":"فعال","inactive":"غیرفعال","Draft":"پیش‌نویس","Added":"افزوده شد","Edited":"ویرایش شد","Activated":"فعال شد","Deactivated":"غیرفعال شد"
+    "requested":"درخواست‌شده","issued":"ابلاغ‌شده","assigned":"تخصیص‌یافته","in_progress":"درحال‌اجرا","completed":"تکمیل‌شده","active":"فعال","inactive":"غیرفعال","Draft":"پیش‌نویس","Added":"افزوده شد","Edited":"ویرایش شد","Activated":"فعال شد","Deactivated":"غیرفعال شد",
+    "Pilot chat":"گفت‌وگوی پایلوت","Create a mission through a guided conversation":"ثبت مأموریت با گفت‌وگوی راهنما","The example values are editable and clearly marked as demo data.":"مقادیر نمونه قابل ویرایش هستند و به‌عنوان دادهٔ آزمایشی مشخص شده‌اند.","Create and publish a sample mission":"ساخت و انتشار مأموریت نمونه","Open the operator marketplace":"رفتن به فهرست اپراتور","Mission published":"مأموریت منتشر شد","This mission is now visible to eligible operators.":"این مأموریت برای اپراتورهای واجد شرایط قابل مشاهده است.","Available missions":"ماموریت‌های موجود","Select and start":"انتخاب و شروع","Your profile and work history":"پروفایل و سوابق کاری شما","No eligible missions are available right now.":"در حال حاضر مأموریت واجد شرایطی وجود ندارد.","Demo accounts":"حساب‌های نمایشی","Password":"گذرواژه","Admin":"مدیر سیستم","Job manager":"مدیر مأموریت","Operator":"اپراتور","admin":"مدیر سیستم","job_manager":"مدیر مأموریت","operator":"اپراتور","Sample data":"اطلاعات نمونه","Demo data seeded":"داده‌های آزمایشی آماده شد"
   };
   function translateText(value) {
     if (lang !== "fa") return value;
@@ -106,11 +109,12 @@
     form.elements.plate_region.value = parts.region;
     return true;
   }
-  function plateFieldsMarkup() {
-    return '<div class="wide plate-fields"><label>Two-digit code<input name="plate_two" inputmode="numeric" maxlength="2" required></label>'+
-      '<label>Letter<input name="plate_letter" value="ع" maxlength="1" required></label>'+
-      '<label>Three-digit code<input name="plate_three" inputmode="numeric" maxlength="3" required></label>'+
-      '<label>Iran code<input name="plate_region" inputmode="numeric" maxlength="2" required></label></div>';
+  function plateFieldsMarkup(defaults) {
+    defaults=defaults||{};
+    return '<div class="wide plate-fields"><label>Two-digit code<input name="plate_two" value="'+esc(defaults.two||"")+'" inputmode="numeric" maxlength="2" required></label>'+
+      '<label>Letter<input name="plate_letter" value="'+esc(defaults.letter||"ع")+'" maxlength="1" required></label>'+
+      '<label>Three-digit code<input name="plate_three" value="'+esc(defaults.three||"")+'" inputmode="numeric" maxlength="3" required></label>'+
+      '<label>Iran code<input name="plate_region" value="'+esc(defaults.region||"")+'" inputmode="numeric" maxlength="2" required></label></div>';
   }
   function api(path, options) {
     options = options || {};
@@ -138,12 +142,20 @@
       "</tbody></table></div>";
   }
   function render(page) {
+    var allowed = role === "admin"
+      ? ["overview","chat","units","jobs","schedule","safety","execution","finance","reports"]
+      : role === "job_manager"
+        ? ["overview","chat","jobs","schedule","safety","execution","reports"]
+        : ["overview","marketplace","profile","execution","reports"];
+    if (!allowed.includes(page)) page = role === "operator" ? "marketplace" : "overview";
+    document.querySelectorAll(".nav-item").forEach(function (item) { item.hidden = !allowed.includes(item.dataset.page); });
     currentPage = page;
     document.querySelectorAll(".nav-item").forEach(function (item) { item.classList.toggle("active", item.dataset.page === page); });
     document.querySelector("#page-title").textContent = translateText(titles[page]);
     view.innerHTML = '<div class="loading">' + (lang === "fa" ? "در حال بارگذاری…" : 'Loading ' + titles[page].toLowerCase() + '…') + '</div>';
     var tasks = {
       overview: renderOverview, units: renderUnits, jobs: renderJobs, schedule: renderSchedule,
+      chat: renderChat, safety: renderSafety, marketplace: renderMarketplace, profile: renderProfile,
       execution: renderExecution, finance: renderFinance, reports: renderReports
     };
     Promise.resolve(tasks[page]()).catch(function (error) {
@@ -162,6 +174,56 @@
         '<article class="stat-card"><span>Recorded amounts</span><strong>'+Number(data.balance_irr).toLocaleString()+'</strong><small>IRR · ledger total</small><i>◉</i></article></div>'+
         '<section class="card"><div class="card-heading"><div><h2>Recent jobs</h2><p>Latest requests and current status</p></div><button class="text-button" data-go="jobs">View jobs →</button></div>'+
         table(["Job","Customer","Site","Manager","Status","Priority"],recent,"No jobs have been created")+"</section>";
+    });
+  }
+  function renderChat() {
+    var adminSeed = role === "admin" ? '<button class="small-action" data-demo-seed>Prepare sample accounts and records</button>' : "";
+    view.innerHTML = '<section class="card chat-intro"><div class="card-heading"><div><p class="eyebrow">Pilot chat</p><h2>از درخواست مشتری تا انتشار مأموریت</h2><p>Create a mission through a guided conversation</p></div></div>'+
+      '<p>The example values are editable and clearly marked as demo data.</p><div class="chat-transcript" id="chat-transcript"><div class="chat-bubble assistant">سلام! درخواست مشتری را وارد کنید؛ مقدارهای پیش‌فرض برای اجرای سریع آماده‌اند.</div></div>'+
+      '<form class="form-grid chat-form" id="simulation-form"><label>مشتری<input name="customer" value="شرکت نمونهٔ سازه" required></label><label>محل پروژه<input name="site" value="پروژهٔ شمال ـ محوطه A" required></label><label>نوع جرثقیل<input name="kind" value="telescopic" required></label><label>ظرفیت (تن)<input name="tons" type="number" min="1" value="50" required></label><label>اولویت<select name="priority"><option value="4">۴ ـ بالا</option><option value="3">۳ ـ عادی</option><option value="5">۵ ـ فوری</option></select></label><label class="wide">شرح کار<input name="scope" value="جابجایی و نصب دستگاه نمونه" required></label><button class="primary-button">ثبت و انتشار در صف اپراتورها</button></form>'+
+      '<div class="chat-actions"><button class="small-action" data-go="jobs">Open job manager</button>'+adminSeed+'</div></section>';
+    var transcript = document.querySelector("#chat-transcript");
+    var saved = JSON.parse(sessionStorage.getItem("mansur-pilot-chat") || "[]");
+    saved.forEach(function (entry) { var bubble=document.createElement("div"); bubble.className="chat-bubble "+entry.role; bubble.textContent=entry.text; transcript.appendChild(bubble); });
+  }
+  function saveChat(roleName, message) {
+    var saved = JSON.parse(sessionStorage.getItem("mansur-pilot-chat") || "[]");
+    saved.push({role:roleName,text:message}); sessionStorage.setItem("mansur-pilot-chat",JSON.stringify(saved.slice(-12)));
+  }
+  function appendChat(roleName, message) {
+    var transcript=document.querySelector("#chat-transcript"); if (!transcript) return;
+    var bubble=document.createElement("div"); bubble.className="chat-bubble "+roleName; bubble.textContent=message; transcript.appendChild(bubble);
+    transcript.scrollTop=transcript.scrollHeight; saveChat(roleName,message);
+  }
+  function renderMarketplace() {
+    return api("/api/marketplace").then(function (offers) {
+      marketplaceSignature=offers.map(function (item) { return item.id; }).join(",");
+      var cards = offers.map(function (item) {
+        return '<article class="mission-offer"><div class="offer-top"><span class="state issued">ابلاغ‌شده</span><strong>J-'+item.id+'</strong></div><h3>'+esc(item.customer)+'</h3><p>'+esc(item.site)+' · '+esc(item.scope)+'</p><div class="offer-details"><span>'+item.tons+' تن · '+esc(item.kind)+'</span><span>اولویت '+item.priority+'/5</span></div><button class="primary-button" data-claim="'+item.id+'">Select and start</button></article>';
+      }).join("");
+      view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Available missions</h2><p>فقط مأموریت‌هایی نمایش داده می‌شوند که با ظرفیت پروفایل شما سازگارند.</p></div></div><div class="offer-grid">'+(cards||'<div class="empty-state"><strong>No eligible missions are available right now.</strong></div>')+'</div></section>';
+    });
+  }
+  function renderProfile() {
+    return api("/api/profile").then(function (data) {
+      var unit=data.unit;
+      var rows=data.jobs.map(function (item) { return '<tr><td>J-'+item.id+'</td><td>'+esc(item.customer)+'</td><td>'+esc(item.site)+'</td><td>'+item.tons+' تن</td><td>'+esc(translateText(item.state))+'</td><td>'+esc(item.assigned_at||"—")+'</td></tr>'; }).join("");
+      var events=data.execution.map(function (item) { return '<tr><td>J-'+item.job_id+'</td><td>'+esc(item.event)+'</td><td>'+esc(item.note)+'</td><td>'+esc(item.created_at)+'</td></tr>'; }).join("");
+      var finance=data.finance.map(function (item) { return '<tr><td>J-'+item.job_id+'</td><td>'+Number(item.amount_irr).toLocaleString()+' ریال</td><td>'+esc(item.posted_at)+'</td></tr>'; }).join("");
+      view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Your profile and work history</h2><p>شماره پروفایل: U-'+unit.id+' · داده‌های این صفحه فقط به همین پروفایل محدود است.</p></div></div><div class="profile-grid"><div><small>نام</small><strong>'+esc(unit.manager)+'</strong></div><div><small>موبایل</small><strong>'+esc(unit.mobile)+'</strong></div><div><small>ظرفیت</small><strong>'+unit.tons+' تن</strong></div><div><small>پلاک</small><strong>'+esc(formatPlate(unit.plate))+'</strong></div><div><small>نوع جرثقیل</small><strong>'+esc(unit.kind)+'</strong></div><div><small>وضعیت</small><strong>'+esc(translateText(unit.status))+'</strong></div></div></section>'+
+        '<section class="card"><div class="card-heading"><div><h2>سوابق مأموریت‌های من</h2></div></div>'+table(["مأموریت","مشتری","محل","ظرفیت","وضعیت","تاریخ تخصیص"],rows,"هنوز مأموریتی به شما تخصیص نیافته است.")+'</section>'+
+        '<section class="card"><div class="card-heading"><div><h2>گزارش‌های اجرای من</h2></div></div>'+table(["مأموریت","رویداد","گزارش","زمان"],events,"هنوز گزارشی ثبت نشده است.")+'</section>'+
+        '<section class="card"><div class="card-heading"><div><h2>سوابق مالی من</h2></div></div>'+table(["مأموریت","مبلغ","تاریخ ثبت"],finance,"هنوز سابقهٔ مالی ندارید.")+'</section>';
+    });
+  }
+  function renderSafety() {
+    return api("/api/safety").then(function (records) {
+      var rows=records.map(function (record) {
+        var body={}; try { body=JSON.parse(record.body||"{}"); } catch (_) {}
+        var checklist=(body.checklist||[]).map(function (item) { return esc(item.item)+" · "+esc(item.status); }).join("<br>");
+        return '<tr><td>J-'+record.job_id+'</td><td>'+esc(record.customer)+'</td><td>'+esc(record.site)+'</td><td>'+esc(checklist||"—")+'</td><td><select data-safety-status="'+record.job_id+'"><option value="pending" '+(body.status==="pending"?"selected":"")+'>در انتظار بررسی</option><option value="reviewed" '+(body.status==="reviewed"?"selected":"")+'>بررسی شد</option><option value="needs_attention" '+(body.status==="needs_attention"?"selected":"")+'>نیازمند پیگیری</option></select></td><td><input data-safety-note="'+record.job_id+'" value="'+esc(body.review_note||"")+'"></td><td><button class="small-action" data-safety-save="'+record.job_id+'">ذخیره</button></td></tr>';
+      }).join("");
+      view.innerHTML='<section class="card"><div class="card-heading"><div><h2>ایمنی و اسناد مأموریت</h2><p>چک‌لیست‌های پیش‌فرض نمایشی هستند و جای بررسی ایمنی واقعی را نمی‌گیرند.</p></div></div>'+table(["مأموریت","مشتری","محل","موارد بررسی","وضعیت","یادداشت","عملیات"],rows,"برای مأموریت ابلاغ‌شده‌ای برگهٔ بررسی ساخته نشده است.")+'</section>';
     });
   }
   function renderUnits() {
@@ -187,6 +249,8 @@
           '<td>'+(d.source_tons ? d.source_tons+" t" : "Missing")+'</td><td><span class="state inactive">Draft</span></td></tr>';
       }).join("");
       var unitOptions = units.map(function (u) { return '<option value="'+u.id+'">U-'+u.id+' · '+esc(u.manager)+' · '+esc(u.plate)+'</option>'; }).join("");
+      var demoPlate={two:String(10+(units.length%89)).padStart(2,"0"),letter:"ع",three:String(100+(units.length%899)).padStart(3,"0"),region:String(10+(units.length%89)).padStart(2,"0")};
+      var demoMobile="09000000"+String(100+(units.length%900)).slice(-3);
       var options = drafts.map(function (d) {
         return '<option value="'+d.id+'" data-manager="'+esc(d.manager)+'" data-tons="'+(d.source_tons||"")+'" data-plate="'+esc(d.source_spec||"")+'">D-'+d.id+' · '+esc(d.manager)+'</option>';
       }).join("");
@@ -195,10 +259,13 @@
         '<p class="muted">Import the extracted workbook rows from the terminal with mansur -unit -import-source. Drafts stay out of scheduling until completed.</p></section>'+
         '<section class="card"><div class="card-heading"><div><h2>Complete a draft profile</h2><p>Confirm the source details and supply missing contact and equipment fields</p></div></div>'+
         '<form class="form-grid" id="draft-form"><label>Draft profile<select name="draft_id" required><option value="">Select a draft</option>'+options+'</select></label>'+
-        '<label>Manager<input name="manager" required></label><label>Mobile<input name="mobile" required></label>'+plateFieldsMarkup()+
-        '<label>Equipment type<input name="kind" required></label><label>Capacity (tons)<input name="tons" type="number" min="1" required></label>'+
-        '<label>Color<input name="color" required></label><label class="wide">Special notes<input name="notes"></label>'+
+        '<label>Manager<input name="manager" value="اپراتور نمونه" required></label><label>Mobile<input name="mobile" value="09130000100" required></label>'+plateFieldsMarkup({two:"10",letter:"ع",three:"101",region:"42"})+
+        '<label>Equipment type<input name="kind" value="telescopic" required></label><label>Capacity (tons)<input name="tons" type="number" min="1" value="50" required></label>'+
+        '<label>Color<input name="color" value="زرد" required></label><label class="wide">Special notes<input name="notes" value="پروفایل آزمایشی"></label>'+
         '<button class="primary-button">Complete profile</button></form></section>'+
+        '<section class="card"><div class="card-heading"><div><h2>ثبت یونیت جدید</h2><p>برای اطلاعات تکمیل‌نشده مقدار نمونه و قابل ویرایش آماده است.</p></div></div>'+
+        '<form class="form-grid" id="unit-form"><label>مدیر / اپراتور<input name="manager" value="اپراتور نمونه" required></label><label>موبایل<input name="mobile" value="'+demoMobile+'" required></label>'+plateFieldsMarkup(demoPlate)+
+        '<label>نوع جرثقیل<input name="kind" value="telescopic" required></label><label>ظرفیت (تن)<input name="tons" type="number" min="1" value="50" required></label><label>رنگ<input name="color" value="زرد" required></label><label class="wide">توضیحات<input name="notes" value="پروفایل نمونه" ></label><button class="primary-button">ثبت پروفایل یونیت</button></form></section>'+
         '<section class="card"><div class="card-heading"><div><h2>Edit existing unit</h2><p>Select a unit and load its current profile</p></div></div>'+
         '<form class="form-grid" id="unit-edit-form"><label class="wide">Select a unit<select name="unit_id" required><option value="">Select a unit</option>'+unitOptions+'</select></label>'+
         '<label>Manager<input name="manager" required></label><label>Mobile<input name="mobile" required></label>'+plateFieldsMarkup()+
@@ -218,10 +285,10 @@
           (j.state === "requested" ? '<button class="small-action" data-edit-job="'+j.id+'">Edit</button> <button class="small-action" data-issue="'+j.id+'">Issue mission</button>' : "—")+"</td></tr>";
       }).join("");
       view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>New mission request</h2><p>Customer requirements and priority</p></div></div>'+
-        '<form class="form-grid" id="job-form"><label>Customer<input name="customer" required></label><label>Site<input name="site" required></label>'+
-        '<label>Equipment type<input name="kind" required></label><label>Required capacity (tons)<input name="tons" type="number" min="1" required></label>'+
+        '<form class="form-grid" id="job-form"><label>Customer<input name="customer" value="شرکت نمونه" required></label><label>Site<input name="site" value="پروژهٔ نمونه" required></label>'+
+        '<label>Equipment type<input name="kind" value="telescopic" required></label><label>Required capacity (tons)<input name="tons" type="number" min="1" value="50" required></label>'+
         '<label>Priority<select name="priority"><option value="3">3 · Normal</option><option value="4">4 · High</option><option value="5">5 · Urgent</option><option value="2">2 · Low</option><option value="1">1 · Lowest</option></select></label>'+
-        '<label class="wide">Work scope<input name="scope" required></label><button class="primary-button" id="job-submit">Create request</button><button class="small-action" type="button" id="cancel-job-edit" hidden>Cancel edit</button></form></section>'+
+        '<label class="wide">Work scope<input name="scope" value="جابجایی تجهیزات نمونه" required></label><button class="primary-button" id="job-submit">Create request</button><button class="small-action" type="button" id="cancel-job-edit" hidden>Cancel edit</button></form></section>'+
         '<section class="card"><div class="card-heading"><div><h2>Jobs</h2><p>Requests, issued missions, and completed work</p></div></div>'+
         table(["ID","Customer","Site","Requirement","Priority","Status","Action"],rows,"No jobs yet")+"</section>";
     });
@@ -286,7 +353,13 @@
     var form = event.target;
     var data = Object.fromEntries(new FormData(form));
     var task;
-    if (form.id === "draft-form") {
+    if (form.id === "simulation-form") {
+      data.tons=Number(data.tons); data.priority=Number(data.priority);
+      appendChat("user", "برای "+data.customer+" در "+data.site+" جرثقیل "+data.tons+" تنی برای "+data.scope+" لازم است.");
+      task = api("/api/jobs",{method:"POST",body:JSON.stringify({action:"add",...data})})
+        .then(function (created) { return api("/api/jobs",{method:"POST",body:JSON.stringify({action:"issue",job_id:created.id})}).then(function () { return created; }); })
+        .then(function (created) { appendChat("assistant", "درخواست ثبت و سند مأموریت J-"+created.id+" صادر شد. مأموریت اکنون در صف اپراتورها قرار دارد."); notify("Mission published"); });
+    } else if (form.id === "draft-form") {
       data.draft_id = Number(data.draft_id);
       data.tons = Number(data.tons);
       try { data.plate = composePlate(form); } catch (error) { notify(error.message, true); return; }
@@ -295,6 +368,8 @@
       task = api("/api/unit-drafts",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Draft completed and added to the active unit list."); return renderUnits(); });
     } else if (form.id === "unit-form") {
       data.tons = Number(data.tons);
+      try { data.plate = composePlate(form); } catch (error) { notify(error.message, true); return; }
+      ["plate_two","plate_letter","plate_three","plate_region"].forEach(function (field) { delete data[field]; });
       task = api("/api/units",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Unit profile created."); return renderUnits(); });
     } else if (form.id === "unit-edit-form") {
       data.action = "edit";
@@ -329,8 +404,15 @@
       var form = document.querySelector("#draft-form");
       if (option && option.value && form) {
         form.elements.manager.value = option.dataset.manager || "";
-        form.elements.tons.value = option.dataset.tons || "";
-        if (option.dataset.plate) setPlate(form, option.dataset.plate);
+        var draftId=Number(option.value);
+        form.elements.mobile.value="09130000"+String(100+draftId).slice(-3);
+        form.elements.kind.value="telescopic";
+        form.elements.tons.value=option.dataset.tons||"50";
+        form.elements.color.value="زرد";
+        form.elements.notes.value="اطلاعات فرضی؛ پیش از استفاده قابل ویرایش";
+        var two=String(10+(draftId%89)).padStart(2,"0");
+        var three=String(100+(draftId%899)).padStart(3,"0");
+        setPlate(form,three+" ع "+two+" ایران42");
       }
     }
     if (event.target.name === "action" && document.querySelector("#execution-form")) {
@@ -346,7 +428,21 @@
     if (!button) return;
     var task;
     if (button.dataset.go) return render(button.dataset.go);
-    if (button.dataset.loadFinance) {
+    if (button.dataset.safetySave) {
+      var safetyId=button.dataset.safetySave;
+      task=api("/api/safety",{method:"POST",body:JSON.stringify({job_id:Number(safetyId),status:view.querySelector('[data-safety-status="'+safetyId+'"]').value,note:view.querySelector('[data-safety-note="'+safetyId+'"]').value})})
+        .then(function () { notify("وضعیت برگهٔ نمونه ذخیره شد."); return renderSafety(); });
+    } else if (button.dataset.demoSeed !== undefined) {
+      task = api("/api/demo/seed",{method:"POST",body:JSON.stringify({})}).then(function (result) {
+        var lines=result.sample_accounts.map(function (account) { return account.role+" · "+account.mobile+" · "+account.password; });
+        appendChat("assistant", lines.length ? "حساب‌های نمونهٔ تازه ساخته‌شده (گذرواژه 1234):\n"+lines.join("\n") : "حساب‌های نمونه از قبل وجود دارند؛ گذرواژه‌های قبلی تغییر نکرده‌اند."); notify("Demo data seeded");
+      });
+    } else if (button.dataset.claim) {
+      var claimedJob=Number(button.dataset.claim);
+      task = api("/api/claim",{method:"POST",body:JSON.stringify({job_id:claimedJob})})
+        .then(function () { return api("/api/execution",{method:"POST",body:JSON.stringify({action:"start",job_id:claimedJob,note:"اپراتور مأموریت را انتخاب و شروع کرد."})}); })
+        .then(function () { notify("مأموریت انتخاب و فعال شد."); return renderMarketplace(); });
+    } else if (button.dataset.loadFinance) {
       var selectedUnit = document.querySelector('#finance-unit-form [name="unit_id"]').value;
       if (!selectedUnit) { notify("Select a unit", true); return; }
       renderFinance(Number(selectedUnit)); return;
@@ -416,13 +512,24 @@
   document.querySelector("#navigation").addEventListener("click", function (event) {
     var button=event.target.closest("[data-page]"); if (button) render(button.dataset.page);
   });
-  document.querySelector("#account-name").textContent=document.body.dataset.user||"";
+  function setAccountLabel() {
+    document.querySelector("#account-name").textContent=(document.body.dataset.user||"")+" · "+translateText(role);
+  }
+  setAccountLabel();
   document.querySelector("#language-toggle").addEventListener("click", function () {
     lang = lang === "en" ? "fa" : "en";
     localStorage.setItem("mansur-language", lang);
     applyLanguage();
+    setAccountLabel();
     render(currentPage);
   });
   applyLanguage();
-  render("overview");
+  render(role === "operator" ? "marketplace" : "overview");
+  if (role === "operator") setInterval(function () {
+    if (currentPage !== "marketplace") return;
+    api("/api/marketplace").then(function (offers) {
+      var signature=offers.map(function (item) { return item.id; }).join(",");
+      if (signature !== marketplaceSignature) renderMarketplace();
+    }).catch(function () {});
+  }, 10000);
 })();

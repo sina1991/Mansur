@@ -27,11 +27,30 @@ def propose(db, job_id):
 def assign(db, job_id, unit_id):
     job = require(db, job_id, "issued")
     resource = one(db, CANDIDATES + " AND u.id = ?", job["kind"], job["tons"], unit_id)
+    operator = db.execute("SELECT id FROM users WHERE profile_unit_id = ? ORDER BY id LIMIT 1", (unit_id,)).fetchone()
     db.execute(
-        "INSERT INTO assignments(job_id, unit_id, manager, plate, plate_key) VALUES (?, ?, ?, ?, ?)",
-        (job_id, unit_id, resource["manager"], resource["plate"], resource["plate_key"]),
+        "INSERT INTO assignments(job_id, unit_id, manager, plate, plate_key, operator_user_id) VALUES (?, ?, ?, ?, ?, ?)",
+        (job_id, unit_id, resource["manager"], resource["plate"], resource["plate_key"], operator["id"] if operator else None),
     )
     db.execute("UPDATE jobs SET state = 'assigned' WHERE id = ?", (job_id,))
     return document(db, job_id, "dispatch", {
         "mission_id": job_id, "site": job["site"], "scope": job["scope"], "unit": resource,
+    })
+
+
+def claim(db, job_id, user):
+    if user.get("role") != "operator" or not user.get("profile_unit_id"):
+        from .storage import DomainError
+        raise DomainError("برای انتخاب مأموریت، حساب اپراتور با پروفایل یونیت لازم است.")
+    job = require(db, job_id, "issued")
+    unit_id = int(user["profile_unit_id"])
+    resource = one(db, CANDIDATES + " AND u.id = ?", job["kind"], job["tons"], unit_id)
+    db.execute(
+        "INSERT INTO assignments(job_id, unit_id, manager, plate, plate_key, operator_user_id) VALUES (?, ?, ?, ?, ?, ?)",
+        (job_id, unit_id, resource["manager"], resource["plate"], resource["plate_key"], user["id"]),
+    )
+    db.execute("UPDATE jobs SET state = 'assigned' WHERE id = ?", (job_id,))
+    return document(db, job_id, "dispatch", {
+        "mission_id": job_id, "site": job["site"], "scope": job["scope"],
+        "unit": resource, "operator": user["name"],
     })

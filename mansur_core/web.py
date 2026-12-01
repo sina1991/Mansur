@@ -7,8 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import auth, drafts, execution, finance, job, reports, scheduling, units
-from .storage import DomainError, database
+from . import auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, units
+from .storage import DomainError, database, one, rows
 import sqlite3
 
 
@@ -47,7 +47,7 @@ def render_dashboard(user, csrf, base_path=""):
     template = template.replace('href="/style.css"', f'href="{base_path}/style.css"')
     template = template.replace('src="/dashboard.js"', f'src="{base_path}/dashboard.js"')
     template = template.replace('action="/logout"', f'action="{base_path}/logout"')
-    template = template.replace('<body class="dashboard-body">', '<body class="dashboard-body" data-user="' + html.escape(user["name"], quote=True) + '">')
+    template = template.replace('<body class="dashboard-body">', '<body class="dashboard-body" data-user="' + html.escape(user["name"], quote=True) + '" data-role="' + html.escape(user.get("role", "operator"), quote=True) + '" data-unit="' + html.escape(str(user.get("profile_unit_id") or ""), quote=True) + '">')
     return template.encode("utf-8")
 
 
@@ -136,7 +136,7 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                         self.json_response(401, {"error": "برای ادامه وارد شوید."})
                     else:
                         try:
-                            self.do_GET_api(path, parse_qs(urlsplit(self.path).query), db)
+                            self.do_GET_api(path, parse_qs(urlsplit(self.path).query), db, user)
                         except (DomainError, ValueError, TypeError, KeyError, sqlite3.Error) as error:
                             self.json_response(400, {"error": str(error)})
                     return
@@ -154,8 +154,28 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             body = json.dumps(value, ensure_ascii=False).encode("utf-8")
             self.send(status, body, "application/json; charset=utf-8")
 
-        def do_GET_api(self, path, query, db):
+        def require_role(self, user, *roles):
+            if user.get("role") not in roles:
+                raise DomainError("این بخش برای نقش کاربری شما فعال نیست.")
+
+        def do_GET_api(self, path, query, db, user):
             if path == "/api/overview":
+                role = user.get("role")
+                unit_id = user.get("profile_unit_id")
+                if role == "operator":
+                    available = 0
+                    if unit_id:
+                        for open_job in scheduling.queue(db):
+                            candidates = scheduling.propose(db, open_job["id"])
+                            available += any(candidate["unit_id"] == unit_id for candidate in candidates)
+                    self.json_response(200, {
+                        "units": 1 if unit_id else 0,
+                        "open_jobs": available,
+                        "in_progress": db.execute("SELECT COUNT(*) FROM jobs j JOIN assignments a ON a.job_id=j.id WHERE a.unit_id=? AND j.state='in_progress'", (unit_id,)).fetchone()[0] if unit_id else 0,
+                        "balance_irr": db.execute("SELECT COALESCE(SUM(amount_irr),0) FROM ledger WHERE unit_id=?", (unit_id,)).fetchone()[0] if unit_id else 0,
+                        "recent_jobs": rows(db, "SELECT j.*,a.manager,a.plate FROM jobs j JOIN assignments a ON a.job_id=j.id WHERE a.unit_id=? ORDER BY j.id DESC LIMIT 8", unit_id) if unit_id else [],
+                    })
+                    return
                 self.json_response(200, {
                     "units": db.execute("SELECT COUNT(*) FROM units WHERE status='active'").fetchone()[0],
                     "open_jobs": db.execute("SELECT COUNT(*) FROM jobs WHERE state NOT IN ('completed')").fetchone()[0],
@@ -164,16 +184,32 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                     "recent_jobs": reports.report(db, "jobs")[-8:],
                 })
             elif path == "/api/units":
+                if user.get("role") == "operator":
+                    profile = user.get("profile_unit_id")
+                    self.json_response(200, reports.report(db, "units", [f"id={profile}"]) if profile else [])
+                    return
+                self.require_role(user, "admin", "job_manager")
                 self.json_response(200, reports.report(db, "units"))
             elif path == "/api/unit-drafts":
+                self.require_role(user, "admin")
                 self.json_response(200, drafts.list_drafts(db))
             elif path == "/api/jobs":
+                if user.get("role") == "operator":
+                    self.json_response(200, profiles.profile(db, user)["jobs"])
+                    return
+                self.require_role(user, "admin", "job_manager")
                 self.json_response(200, reports.report(db, "jobs"))
             elif path == "/api/schedule":
+                self.require_role(user, "admin", "job_manager")
                 self.json_response(200, scheduling.queue(db))
             elif path == "/api/execution":
+                if user.get("role") == "operator":
+                    self.json_response(200, reports.report(db, "execution", [f"unit_id={user.get('profile_unit_id')}"]))
+                    return
+                self.require_role(user, "admin", "job_manager")
                 self.json_response(200, reports.report(db, "execution"))
             elif path == "/api/finance":
+                self.require_role(user, "admin")
                 unit_id = query.get("unit_id", [None])[0]
                 if unit_id is not None:
                     self.json_response(200, finance.statement(db, int(unit_id)))
@@ -182,15 +218,36 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             elif path == "/api/reports":
                 dataset = query.get("dataset", ["jobs"])[0]
                 filters = query.get("filter", [])
-                self.json_response(200, reports.report(db, dataset, filters))
+                self.json_response(200, profiles.visible_report(db, user, dataset, filters))
             elif path == "/api/proposals":
+                self.require_role(user, "admin", "job_manager")
                 job_id = int(query.get("job_id", ["0"])[0])
                 self.json_response(200, scheduling.propose(db, job_id))
+            elif path == "/api/marketplace":
+                self.require_role(user, "operator")
+                unit_id = user.get("profile_unit_id")
+                if not unit_id:
+                    self.json_response(200, [])
+                    return
+                offers = []
+                for item in scheduling.queue(db):
+                    candidates = scheduling.propose(db, item["id"])
+                    match = next((candidate for candidate in candidates if candidate["unit_id"] == unit_id), None)
+                    if match:
+                        offers.append({**item, "unit": match})
+                self.json_response(200, offers)
+            elif path == "/api/profile":
+                self.require_role(user, "operator")
+                self.json_response(200, profiles.profile(db, user))
+            elif path == "/api/safety":
+                self.require_role(user, "admin", "job_manager")
+                self.json_response(200, safety.checklist(db))
             else:
                 self.json_response(404, {"error": "مسیر API پیدا نشد."})
 
         def do_POST_api(self, path, data, db):
             if path == "/api/unit-drafts":
+                self.require_role(auth.session_user(db, self.cookies().get(COOKIE_SESSION)), "admin")
                 if data.get("action") != "complete":
                     raise DomainError("Draft operation is invalid.")
                 result = drafts.complete(
@@ -200,6 +257,7 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                     data.get("notes", ""),
                 )
             elif path == "/api/units":
+                self.require_role(auth.session_user(db, self.cookies().get(COOKIE_SESSION)), "admin")
                 action = data.pop("action", "add")
                 if action == "add":
                     result = units.add(db, **data)
@@ -212,6 +270,7 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                 else:
                     raise DomainError("عملیات واحد نامعتبر است.")
             elif path == "/api/jobs":
+                self.require_role(auth.session_user(db, self.cookies().get(COOKIE_SESSION)), "admin", "job_manager")
                 action = data.pop("action", "add")
                 if action == "add":
                     result = job.add(db, **data)
@@ -222,6 +281,8 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                 else:
                     raise DomainError("عملیات مأموریت نامعتبر است.")
             elif path == "/api/schedule":
+                current_user = auth.session_user(db, self.cookies().get(COOKIE_SESSION))
+                self.require_role(current_user, "admin", "job_manager")
                 action = data.get("action")
                 if action == "assign":
                     result = scheduling.assign(db, int(data["job_id"]), int(data["unit_id"]))
@@ -230,6 +291,13 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             elif path == "/api/execution":
                 action = data.get("action")
                 job_id = int(data["job_id"])
+                current_user = auth.session_user(db, self.cookies().get(COOKIE_SESSION))
+                if current_user.get("role") == "operator":
+                    assignment = db.execute("SELECT unit_id FROM assignments WHERE job_id=?", (job_id,)).fetchone()
+                    if not assignment or assignment["unit_id"] != current_user.get("profile_unit_id"):
+                        raise DomainError("این مأموریت به پروفایل شما تخصیص داده نشده است.")
+                else:
+                    self.require_role(current_user, "admin", "job_manager")
                 if action == "start":
                     result = execution.start(db, job_id, data.get("note", "شروع مأموریت"))
                 elif action == "update":
@@ -240,6 +308,18 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                     finance.post(db, job_id)
                 else:
                     raise DomainError("عملیات اجرا نامعتبر است.")
+            elif path == "/api/claim":
+                current_user = auth.session_user(db, self.cookies().get(COOKIE_SESSION))
+                self.require_role(current_user, "operator")
+                result = scheduling.claim(db, int(data["job_id"]), current_user)
+            elif path == "/api/demo/seed":
+                current_user = auth.session_user(db, self.cookies().get(COOKIE_SESSION))
+                self.require_role(current_user, "admin")
+                result = demo.seed(db)
+            elif path == "/api/safety":
+                current_user = auth.session_user(db, self.cookies().get(COOKIE_SESSION))
+                self.require_role(current_user, "admin", "job_manager")
+                result = safety.update(db, int(data["job_id"]), data.get("status", "pending"), data.get("note", ""))
             else:
                 self.json_response(404, {"error": "مسیر API پیدا نشد."})
                 return
@@ -295,16 +375,18 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                         return
                     if form.get("mode") == "register":
                         user = auth.register(
-                            db, form.get("name", ""), form.get("email", ""),
-                            form.get("mobile", ""), form.get("password", ""),
+                            db, form.get("name", ""), "",
+                            form.get("mobile", ""), form.get("password", "1234"),
+                            form.get("role", "operator"),
                         )
                     else:
                         user = auth.authenticate(db, form.get("login", ""), form.get("password", ""))
                     session = auth.create_session(db, user["id"])
-                self.page(
-                    user=user,
-                    extra=(("Set-Cookie", self.cookie_header(COOKIE_SESSION, session, max_age=auth.SESSION_SECONDS)),),
-                )
+                self.send_response(303)
+                self.send_header("Location", (base_path or "") + "/")
+                self.send_header("Set-Cookie", self.cookie_header(COOKIE_SESSION, session, max_age=auth.SESSION_SECONDS))
+                self.send_header("Set-Cookie", self.cookie_header(COOKIE_CSRF, csrf, http_only=False, max_age=3600))
+                self.end_headers()
             except (DomainError, ValueError) as error:
                 self.page(message=str(error), register_mode=form.get("mode") == "register")
 

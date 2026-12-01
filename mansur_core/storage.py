@@ -23,11 +23,24 @@ def database(path):
             ).fetchone()
             if legacy:
                 raise DomainError("Legacy prototype database. Use a new --db path; the original database is preserved.")
-        elif version not in {1, 2, 3, 4}:
+        elif version not in {1, 2, 3, 4, 5}:
             raise DomainError(f"Unsupported database version {version}.")
         if version < 4:
             schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
             db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nPRAGMA user_version = 4;\nCOMMIT;")
+            version = 4
+        if version < 5:
+            db.execute("BEGIN IMMEDIATE")
+            user_columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
+            assignment_columns = {row[1] for row in db.execute("PRAGMA table_info(assignments)")}
+            if "role" not in user_columns:
+                db.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin' CHECK (role IN ('admin','job_manager','operator'))")
+            if "profile_unit_id" not in user_columns:
+                db.execute("ALTER TABLE users ADD COLUMN profile_unit_id INTEGER REFERENCES units(id)")
+            if "operator_user_id" not in assignment_columns:
+                db.execute("ALTER TABLE assignments ADD COLUMN operator_user_id INTEGER REFERENCES users(id)")
+            db.execute("PRAGMA user_version = 5")
+            db.commit()
         db.execute("BEGIN IMMEDIATE")
         with db:
             yield db

@@ -4,8 +4,9 @@ import os
 import sqlite3
 import sys
 
-from . import drafts, execution, finance, job, reports, scheduling, units
-from .storage import DomainError, database
+from . import auth, demo, drafts, execution, finance, job, profiles, reports, safety, scheduling, units
+from .storage import DomainError, database, one, rows
+from .web import serve as serve_web
 
 
 def integer(minimum, maximum=2**63 - 1):
@@ -32,8 +33,35 @@ def finish_and_post(db, **fields):
     return {"completion": completion, "ledger": finance.post(db, fields["job_id"])}
 
 
+def claim_for_user(db, job_id, user_id):
+    return scheduling.claim(db, job_id, one(db, "SELECT id, name, role, profile_unit_id FROM users WHERE id = ?", user_id))
+
+
+def create_user(db, name, mobile, password, role):
+    return auth.register(db, name, "", mobile, password, role)
+
+
+def list_users(db):
+    return rows(db, "SELECT id,name,mobile,role,profile_unit_id,created_at FROM users ORDER BY id")
+
+
+def show_profile(db, user_id):
+    user = one(db, "SELECT id,name,role,profile_unit_id FROM users WHERE id = ?", user_id)
+    return profiles.profile(db, user)
+
+
+def simulate_mission(db, customer, site, kind, tons, scope, priority):
+    created = job.add(db, customer, site, kind, tons, scope, priority)
+    issued = job.issue(db, created["id"])
+    return {"request": created, "published_document": issued, "operator_marketplace": "visible to eligible operators"}
+
+
 def parser():
-    root = argparse.ArgumentParser(prog="mansur", description="Crane mission management CLI")
+    root = argparse.ArgumentParser(
+        prog="mansur", description="Mansur pilot: crane fleet, missions, profiles, reports and demo data",
+        epilog="Pilot quick start:\n  mansur demo seed\n  mansur web start --host 0.0.0.0 --port 45678 --insecure-http\n  mansur job -h\n  mansur user -h\n\nSample accounts are shown after `mansur demo seed`.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     root.add_argument("--db", default=os.environ.get("MANSUR_DB", "~/.local/share/mansur/units.sqlite3"))
     groups = root.add_subparsers(dest="group", required=True)
     specs = {
@@ -41,6 +69,10 @@ def parser():
             "add": (job.add, ("customer", TEXT), ("site", TEXT), ("kind", TEXT),
                     ("tons", ID), ("scope", TEXT), ("priority", integer(1, 5), 3)),
             "issue": (job.issue, ("job_id", ID)),
+            "claim": (claim_for_user, ("job_id", ID), ("user_id", ID)),
+            "edit": (job.edit, ("job_id", ID), ("customer", TEXT, None), ("site", TEXT, None),
+                     ("kind", TEXT, None), ("tons", ID, None), ("scope", TEXT, None),
+                     ("priority", integer(1, 5), None)),
             "show": (job.show, ("job_id", ID, None)),
         },
         "unit": {
@@ -56,6 +88,10 @@ def parser():
                        ("kind", TEXT, None), ("min_tons", ID, None), ("color", TEXT, None)),
             "history": (reports.history, ("unit_id", ID, None), ("plate", TEXT, None),
                         ("from_date", TEXT, None), ("to_date", TEXT, None)),
+            "import-source": (drafts.import_source,),
+            "complete-draft": (drafts.complete, ("draft_id", ID), ("manager", TEXT),
+                               ("mobile", TEXT), ("plate", TEXT), ("kind", TEXT),
+                               ("tons", ID), ("color", TEXT), ("notes", str, "")),
         },
         "report": {
             "show": (reports.report, ("dataset", tuple(reports.SOURCES))),
@@ -76,8 +112,39 @@ def parser():
             "post": (finance.post, ("job_id", ID)),
             "statement": (finance.statement, ("unit_id", ID)),
         },
+        "user": {
+            "add": (create_user, ("name", TEXT), ("mobile", TEXT), ("password", TEXT),
+                    ("role", ("admin", "job_manager", "operator"), "operator")),
+            "show": (list_users,),
+        },
+        "profile": {"show": (show_profile, ("user_id", ID)),},
+        "demo": {"seed": (demo.seed,)},
+        "simulate": {
+            "mission": (simulate_mission,
+                        ("customer", TEXT, "شرکت نمونهٔ سازه"),
+                        ("site", TEXT, "پروژهٔ شمال ـ محوطه A"),
+                        ("kind", TEXT, "telescopic"), ("tons", ID, 50),
+                        ("scope", TEXT, "جابجایی و نصب دستگاه نمونه"),
+                        ("priority", integer(1, 5), 4)),
+        },
+        "safety": {
+            "show": (safety.checklist,),
+            "update": (safety.update, ("job_id", ID),
+                       ("status", ("pending", "reviewed", "needs_attention"), "pending"),
+                       ("note", str, "بررسی نمونه")),
+        },
+        "web": {},
     }
     for group, commands in specs.items():
+        if group == "web":
+            actions = groups.add_parser("web", help="run the web dashboard").add_subparsers(dest="action", required=True)
+            command = actions.add_parser("start", help="start the dashboard server")
+            command.add_argument("--host", default="127.0.0.1")
+            command.add_argument("--port", type=integer(1, 65535), default=45678)
+            command.add_argument("--base-path", default="")
+            command.add_argument("--insecure-http", action="store_true", help="demo use only")
+            command.set_defaults(start_web=True)
+            continue
         actions = groups.add_parser(group).add_subparsers(dest="action", required=True)
         for action, (handler, *fields) in commands.items():
             command = actions.add_parser(action)
@@ -123,6 +190,10 @@ def main():
         parser().print_help()
         return 0
     fields = vars(parser().parse_args(arguments))
+    if fields.pop("start_web", False):
+        serve_web(fields.get("host", "127.0.0.1"), fields.get("port", 45678), fields.get("db"),
+                  not fields.get("insecure_http", False), fields.get("base_path", ""))
+        return 0
     handler = fields.pop("handler")
     path = fields.pop("db")
     del fields["group"], fields["action"]
