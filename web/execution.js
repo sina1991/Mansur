@@ -271,7 +271,8 @@ window.createMissionExecution = function ({view, api, notify, role, formatPlate}
       map = L.map(root.querySelector("#mission-map")).setView([32.5, 53], 5);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        referrerPolicy: "strict-origin-when-cross-origin",
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener noreferrer">گزارش مشکل نقشه</a>',
       }).on("tileerror", () => {
         if (root) root.querySelector("#mission-map-tiles").hidden = false;
       }).addTo(map);
