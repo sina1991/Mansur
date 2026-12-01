@@ -64,22 +64,39 @@
     });
   }
   function renderUnits() {
-    return api("/api/units").then(function (data) {
-      units = data;
-      var rows = units.map(function (u) {
+    return Promise.all([api("/api/units"),api("/api/unit-drafts")]).then(function (data) {
+      units = data[0];
+      var drafts = data[1].filter(function (d) { return d.status === "draft"; });
+      var unitRows = units.map(function (u) {
         var action = u.status === "active" ? '<button class="small-action" data-deactivate="'+u.id+'">Deactivate</button>' :
           '<button class="small-action" data-activate="'+u.id+'">Activate</button>';
-        return '<tr><td>U-'+u.id+'</td><td><strong>'+esc(u.manager)+'</strong><small class="subcell">'+esc(u.mobile)+'</small></td>'+
-          '<td>'+esc(u.plate)+'</td><td>'+esc(u.kind)+'<small class="subcell">'+u.tons+' t · '+esc(u.color)+'</small></td><td>'+esc(u.notes||"—")+
-          '</td><td><span class="state '+u.status+'">'+u.status+'</span></td><td>'+action+'</td></tr>';
+        var weight = [50,70,80].includes(u.tons) ? u.tons : "unknown";
+        return '<tr><td><img class="crane-icon" src="'+prefix+'/assets/crane-'+weight+'.svg" alt="'+u.tons+' ton crane"> U-'+u.id+'</td>'+
+          '<td><strong>'+esc(u.manager)+'</strong><small class="subcell">'+esc(u.mobile)+'</small></td>'+
+          '<td>'+esc(u.plate)+'</td><td>'+esc(u.kind)+'<small class="subcell">'+u.tons+' t · '+esc(u.color)+'</small></td>'+
+          '<td>'+esc(u.notes||"—")+'</td><td><span class="state '+u.status+'">'+u.status+'</span></td><td>'+action+'</td></tr>';
       }).join("");
-      view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Register a unit</h2><p>One profile represents one managed crane unit</p></div></div>'+
-        '<form class="form-grid" id="unit-form"><label>Manager<input name="manager" required></label><label>Mobile<input name="mobile" required></label>'+
-        '<label>Plate<input name="plate" required></label><label>Equipment type<input name="kind" required></label>'+
-        '<label>Capacity (tons)<input name="tons" type="number" min="1" required></label><label>Color<input name="color" required></label>'+
-        '<label class="wide">Special notes<input name="notes" placeholder="Work hours, restrictions, other details"></label>'+
-        '<button class="primary-button">Add unit</button></form></section><section class="card"><div class="card-heading"><div><h2>Unit profiles</h2><p>'+units.length+' profiles · active and inactive</p></div>'+
-        '<input class="search-input" data-filter-table placeholder="Filter visible rows"></div>'+table(["ID","Manager","Plate","Equipment","Special notes","Status","Action"],rows,"No unit profiles yet")+"</section>";
+      var draftRows = drafts.map(function (d) {
+        var weight = [50,70,80].includes(d.source_tons) ? d.source_tons : "unknown";
+        return '<tr><td><img class="crane-icon" src="'+prefix+'/assets/crane-'+weight+'.svg" alt="'+(d.source_tons||"Unknown")+' ton crane"> D-'+d.id+'</td>'+
+          '<td>'+esc(d.manager)+'</td><td>'+esc(d.source_spec||"Missing")+
+          (d.possible_duplicate_spec ? '<small class="warning-cell">Possible duplicate specification</small>' : '')+'</td>'+
+          '<td>'+(d.source_tons ? d.source_tons+" t" : "Missing")+'</td><td><span class="state inactive">Draft</span></td></tr>';
+      }).join("");
+      var options = drafts.map(function (d) {
+        return '<option value="'+d.id+'" data-manager="'+esc(d.manager)+'" data-tons="'+(d.source_tons||"")+'">D-'+d.id+' · '+esc(d.manager)+'</option>';
+      }).join("");
+      view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Imported profile drafts</h2><p>'+drafts.length+' profiles require manager review before they can be assigned</p></div></div>'+
+        table(["Draft","Manager","Source specification","Capacity from source","State"],draftRows,"No pending drafts")+
+        '<p class="muted">Import the extracted workbook rows from the terminal with mansur -unit -import-source. Drafts stay out of scheduling until completed.</p></section>'+
+        '<section class="card"><div class="card-heading"><div><h2>Complete a draft profile</h2><p>Confirm the source details and supply missing contact and equipment fields</p></div></div>'+
+        '<form class="form-grid" id="draft-form"><label>Draft profile<select name="draft_id" required><option value="">Select a draft</option>'+options+'</select></label>'+
+        '<label>Manager<input name="manager" required></label><label>Mobile<input name="mobile" required></label><label>Plate<input name="plate" required></label>'+
+        '<label>Equipment type<input name="kind" required></label><label>Capacity (tons)<input name="tons" type="number" min="1" required></label>'+
+        '<label>Color<input name="color" required></label><label class="wide">Special notes<input name="notes"></label>'+
+        '<button class="primary-button">Complete profile</button></form></section>'+
+        '<section class="card"><div class="card-heading"><div><h2>Completed unit profiles</h2><p>'+units.length+' profiles</p></div></div>'+
+        table(["Unit","Manager","Plate","Equipment","Special notes","Status","Action"],unitRows,"No completed unit profiles yet")+'</section>';
     });
   }
   function renderJobs() {
@@ -151,7 +168,12 @@
     var form = event.target;
     var data = Object.fromEntries(new FormData(form));
     var task;
-    if (form.id === "unit-form") {
+    if (form.id === "draft-form") {
+      data.draft_id = Number(data.draft_id);
+      data.tons = Number(data.tons);
+      data.action = "complete";
+      task = api("/api/unit-drafts",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Draft completed and added to the active unit list."); return renderUnits(); });
+    } else if (form.id === "unit-form") {
       data.tons = Number(data.tons);
       task = api("/api/units",{method:"POST",body:JSON.stringify(data)}).then(function () { notify("Unit profile created."); return renderUnits(); });
     } else if (form.id === "job-form") {
@@ -170,6 +192,14 @@
   });
 
   view.addEventListener("change", function (event) {
+    if (event.target.name === "draft_id") {
+      var option = event.target.selectedOptions[0];
+      var form = document.querySelector("#draft-form");
+      if (option && option.value && form) {
+        form.elements.manager.value = option.dataset.manager || "";
+        form.elements.tons.value = option.dataset.tons || "";
+      }
+    }
     if (event.target.name === "action" && document.querySelector("#execution-form")) {
       var finish = event.target.value === "finish";
       view.querySelector(".minutes-field").hidden = !finish;
