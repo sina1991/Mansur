@@ -14,6 +14,27 @@ def get(db, job_id):
     return one(db, "SELECT * FROM jobs WHERE id = ?", job_id)
 
 
+def edit(db, job_id, customer=None, site=None, kind=None, tons=None, scope=None, priority=None):
+    current = get(db, job_id)
+    if current["state"] != "requested":
+        raise DomainError("Only unissued mission requests can be edited.")
+    changes = {name: value for name, value in {
+        "customer": customer, "site": site, "kind": kind,
+        "tons": tons, "scope": scope, "priority": priority,
+    }.items() if value is not None}
+    if not changes:
+        raise DomainError("Supply at least one field to edit.")
+    before = {name: current[name] for name in changes}
+    setters = ", ".join(f"{name} = ?" for name in changes)
+    db.execute(f"UPDATE jobs SET {setters} WHERE id = ?", (*changes.values(), job_id))
+    after = {name: value for name, value in changes.items()}
+    db.execute(
+        "INSERT INTO job_changes(job_id, action, snapshot) VALUES (?, 'edited', ?)",
+        (job_id, json.dumps({"before": before, "after": after}, ensure_ascii=False)),
+    )
+    return get(db, job_id)
+
+
 def require(db, job_id, state):
     job = get(db, job_id)
     if job["state"] != state:
