@@ -39,6 +39,8 @@ def password_hash(password, salt=None):
 
 
 def register(db, name, email, mobile, password):
+    if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+        raise DomainError("ثبت‌نام این نصب بسته است. از حساب موجود وارد شوید.")
     name = name.strip()
     if not name:
         raise DomainError("نام را وارد کنید.")
