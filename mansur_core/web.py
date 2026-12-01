@@ -174,7 +174,11 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
             elif path == "/api/execution":
                 self.json_response(200, reports.report(db, "execution"))
             elif path == "/api/finance":
-                self.json_response(200, reports.report(db, "finance"))
+                unit_id = query.get("unit_id", [None])[0]
+                if unit_id is not None:
+                    self.json_response(200, finance.statement(db, int(unit_id)))
+                else:
+                    self.json_response(200, reports.report(db, "finance"))
             elif path == "/api/reports":
                 dataset = query.get("dataset", ["jobs"])[0]
                 filters = query.get("filter", [])
@@ -213,6 +217,8 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                     result = job.add(db, **data)
                 elif action == "issue":
                     result = job.issue(db, int(data["job_id"]))
+                elif action == "edit":
+                    result = job.edit(db, **data)
                 else:
                     raise DomainError("عملیات مأموریت نامعتبر است.")
             elif path == "/api/schedule":
