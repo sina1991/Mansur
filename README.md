@@ -95,3 +95,22 @@ sudo ss -lntp | grep ':45678'
 - **Reports** فیلترهای گزارش‌های پایگاه داده را اجرا می‌کند.
 
 این نسخه یک فضای دادهٔ مشترک برای همان نصب دارد و فقط اولین حساب را می‌پذیرد تا ثبت‌نام عمومی نتواند حسابی برای دسترسی به داده‌ها بسازد. سامانهٔ دعوت اعضا و نقش‌های دسترسی هنوز پیاده نشده است. تأیید ایمیل و موبایل نیز باید پیش از استفادهٔ سازمانی متصل شود.
+
+## Importing the 50-ton workbook profiles
+
+Run this once on the VPS after pulling the latest code:
+
+```bash
+clear
+cd ~/Mansur
+sudo fuser -k 45678/tcp 2>/dev/null || true
+git pull
+./mansur -unit -import-source
+nohup ./mansur-web --host 127.0.0.1 --port 45678 --base-path /mansur >> /var/log/mansur-web.log 2>&1 &
+```
+
+The import adds 34 review drafts to the same SQLite database used by the dashboard. Re-running the import skips rows already added. Drafts appear in **Units → Imported profile drafts** and are excluded from scheduling until a manager completes the required fields. The imported source specification remains a review field. It is not assumed to be the license plate. The source contains two profile rows with matching specifications after whitespace normalization. The dashboard flags this pair for review.
+
+Manager, mobile, plate, equipment type, capacity, and color can be entered in **Complete a draft profile**. The source capacity is prefilled where the name includes it. One row has no capacity in its name and stays blank. Completion creates the operational unit profile. It does not convert the free-text round entries into mission records because the workbook does not provide a consistent date or mission structure.
+
+The unit list uses vector crane icons labeled 50t, 70t, and 80t. Profiles with unknown capacity use a generic icon.
