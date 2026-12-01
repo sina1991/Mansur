@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 17431)
-Total output lines: 712
-
 (function () {
   var prefix = location.pathname.replace(/\/$/, "");
   var csrf = document.querySelector('meta[name="csrf-token"]').content;
@@ -165,7 +162,225 @@ Total output lines: 712
     var letter = (form.elements.plate_letter.value || "ع").trim();
     var three = normalizedPlateDigits(form.elements.plate_three.value).trim();
     var region = normalizedPlateDigits(form.elements.plate_region.value).trim();
-    if (!/^\d{2}$/.test(two) || !/^\d{3}$/.test(three) || !/^\d{2}$/.test(region) || !letter) {…5431 tokens truncated…tons" type="number" min="1" value="50" required></label><label>رنگ<input name="color" value="زرد" required></label><label class="wide">توضیحات<input name="notes" value="پروفایل نمونه" ></label><button class="primary-button">ثبت پروفایل یونیت</button></form></section>'+
+    if (!/^\d{2}$/.test(two) || !/^\d{3}$/.test(three) || !/^\d{2}$/.test(region) || !letter) {
+      throw new Error("Enter the four plate parts: two-digit code, letter, three-digit code, and Iran code.");
+    }
+    return three + " " + letter + " " + two + " ایران" + region;
+  }
+  function setPlate(form, value) {
+    var parts = plateParts(value);
+    if (!parts) return false;
+    form.elements.plate_two.value = parts.two;
+    form.elements.plate_letter.value = parts.letter;
+    form.elements.plate_three.value = parts.three;
+    form.elements.plate_region.value = parts.region;
+    return true;
+  }
+  function plateFieldsMarkup(defaults) {
+    defaults=defaults||{};
+    return '<div class="wide plate-fields"><label>Two-digit code<input name="plate_two" value="'+esc(defaults.two||"")+'" inputmode="numeric" maxlength="2" required></label>'+
+      '<label>Letter<input name="plate_letter" value="'+esc(defaults.letter||"ع")+'" maxlength="1" required></label>'+
+      '<label>Three-digit code<input name="plate_three" value="'+esc(defaults.three||"")+'" inputmode="numeric" maxlength="3" required></label>'+
+      '<label>Iran code<input name="plate_region" value="'+esc(defaults.region||"")+'" inputmode="numeric" maxlength="2" required></label></div>';
+  }
+  function api(path, options) {
+    options = options || {};
+    options.headers = Object.assign({}, options.headers || {});
+    if (options.body) {
+      options.headers["Content-Type"] = "application/json";
+      options.headers["X-CSRF-Token"] = csrf;
+    }
+    return fetch(prefix + path, options).then(function (response) {
+      return response.json().then(function (data) {
+        if (!response.ok) throw new Error(data.error || "Request failed");
+        return data;
+      });
+    });
+  }
+  function notify(message, error) {
+    toast.textContent = translateText(message);
+    toast.classList.toggle("error", !!error);
+    toast.hidden = false;
+    setTimeout(function () { toast.hidden = true; }, 4500);
+  }
+  function table(headers, body, empty) {
+    return '<div class="table-wrap"><table><thead><tr>' + headers.map(function (h) { return "<th>" + h + "</th>"; }).join("") +
+      '</tr></thead><tbody>' + (body || '<tr><td class="empty" colspan="' + headers.length + '">' + (empty || "No records yet") + "</td></tr>") +
+      "</tbody></table></div>";
+  }
+  var executionView = window.createMissionExecution({view, api, notify, role, formatPlate, text: (fa, en) => lang === "fa" ? fa : en});
+  var phaseLabels = {accept:"پذیرفته‌شده",start:"در مسیر محل کار",arrive:"در حال اجرا",
+    end_work:"آمادهٔ بازگشت",return:"در مسیر گاراژ",finish:"تکمیل‌شده"};
+  function render(page) {
+    if (currentPage === "execution") executionView.unmount();
+    var allowed = ["overview", ...grants];
+    if (operator) allowed.push("marketplace", "profile", "units", "execution", "finance", "reports");
+    if (role === "admin") allowed.push("users");
+    if (!(grants.includes("jobs") && grants.includes("issue"))) allowed = allowed.filter(function (key) { return key !== "chat"; });
+    if (!allowed.includes(page)) page = "overview";
+    document.querySelectorAll(".nav-item").forEach(function (item) {
+      var key = item.dataset.page;
+      item.hidden = (["marketplace", "profile"].includes(key) && !operator) || (key === "users" && role !== "admin");
+      item.disabled = !allowed.includes(key);
+    });
+    currentPage = page;
+    document.querySelectorAll(".nav-item").forEach(function (item) { item.classList.toggle("active", item.dataset.page === page); });
+    document.querySelector("#page-title").textContent = translateText(page === "units" && !grants.includes("units") ? "My unit" : titles[page]);
+    view.innerHTML = '<div class="loading">' + (lang === "fa" ? "در حال بارگذاری…" : 'Loading ' + titles[page].toLowerCase() + '…') + '</div>';
+    var tasks = {
+      overview: renderOverview, units: grants.includes("units") ? renderUnits : renderOwnUnit, jobs: renderJobs, schedule: renderSchedule,
+      chat: renderChat, safety: renderSafety, marketplace: renderMarketplace, profile: renderProfile,
+      execution: executionView.mount, finance: renderFinance, reports: renderReports, users: renderUsers
+    };
+    Promise.resolve(tasks[page]()).catch(function (error) {
+      if (currentPage === page) view.innerHTML = '<div class="empty-state"><strong>Could not load this section</strong><p>' + esc(error.message) + "</p></div>";
+    });
+  }
+  function renderOverview() {
+    return Promise.all([api("/api/overview"), operator ? api("/api/marketplace") : []]).then(function ([data, offers]) {
+      if (currentPage !== "overview") return;
+      var active = data.active_jobs.map(function (item) {
+        return '<article class="mission-banner"><span class="state in_progress">'+esc(phaseLabels[item.phase] || "در انتظار پذیرش")+'</span> <bdi>J-'+item.id+'</bdi>'+
+          '<h3>'+esc(item.customer)+'</h3><p>'+esc(item.site)+' · '+esc(item.kind)+' · '+item.tons+' تن</p>'+
+          '<p>'+esc(item.scope)+'</p><p>اپراتور: '+esc(item.manager)+' · '+esc(formatPlate(item.plate))+'</p>'+
+          (item.started_at ? '<small>شروع: <bdi>'+esc(item.started_at)+'</bdi></small>' : '')+
+          (operator || grants.includes("execution") ? '<div><button class="small-action" data-go="execution" data-open-mission="'+item.id+'">مشاهدهٔ اجرا</button></div>' : '')+'</article>';
+      }).join("");
+      var recent = data.recent_jobs.map(function (item) {
+        return '<li><bdi>J-'+item.id+'</bdi> · '+esc(item.customer)+' · <bdi>'+esc((item.finished_at || "").slice(0, 10) || "—")+'</bdi></li>';
+      }).join("");
+      view.innerHTML = '<section class="card"><h2>مأموریت‌های فعال</h2>'+
+        (active || '<p class="muted">مأموریت فعالی وجود ندارد.</p>')+'</section>'+
+        '<section class="card"><h2>دو مأموریت قبلی</h2>'+
+        (recent ? '<ul class="mission-history">'+recent+'</ul>' : '<p class="muted">هنوز مأموریت پایان‌یافته‌ای وجود ندارد.</p>')+'</section>'+
+        (operator ? marketplaceSection(offers) : "");
+    });
+  }
+  function renderOwnUnit() {
+    return api("/api/profile").then(function (profile) {
+      if (currentPage !== "units") return;
+      var unit = profile.unit;
+      view.innerHTML = '<section class="card"><h2>ویرایش یونیت من · <bdi>U-'+unit.id+'</bdi></h2>'+
+        '<form class="form-grid" id="own-unit-form"><label>نام اپراتور<input name="manager" value="'+esc(unit.manager)+'" required></label>'+
+        '<label>شمارهٔ تماس یونیت<input name="mobile" type="tel" value="'+esc(unit.mobile)+'" required></label>'+
+        '<label>پلاک<input name="plate" value="'+esc(unit.plate)+'" required></label>'+
+        '<label>نوع جرثقیل<input name="kind" value="'+esc(unit.kind)+'" required></label>'+
+        '<label>ظرفیت (تن)<input name="tons" type="number" min="1" value="'+unit.tons+'" required></label>'+
+        '<label>رنگ<input name="color" value="'+esc(unit.color)+'" required></label>'+
+        '<label class="wide">توضیحات<input name="notes" value="'+esc(unit.notes)+'"></label>'+
+        '<button class="primary-button">ذخیرهٔ اطلاعات یونیت</button></form></section>';
+    });
+  }
+  function renderUsers() {
+    return api("/api/users").then(function (accounts) {
+      if (currentPage !== "users") return;
+      var features = ["units","jobs","issue","chat","schedule","safety","execution","finance","reports"];
+      var cards = accounts.map(function (account) {
+        var inputs = features.map(function (permission) {
+          var title = permission === "issue" ? "Issue mission document" : titles[permission];
+          return '<label><input type="checkbox" data-permission="'+permission+'" data-user-id="'+account.id+'" '+
+            (account.permissions.includes(permission) ? "checked " : "")+(account.role === "admin" ? "disabled" : "")+
+            '><span>'+translateText(title)+'</span></label>';
+        }).join("");
+        return '<article class="card"><h3>'+esc(account.name)+'</h3><p><bdi>'+esc(account.mobile)+'</bdi> · '+esc(translateText(account.role))+'</p>'+
+          '<div class="permission-grid">'+inputs+'</div></article>';
+      }).join("");
+      view.innerHTML = '<section class="card"><h2>دسترسی کاربران</h2><p>تغییر هر گزینه فوراً ذخیره می‌شود. برای صدور سند، هر دو گزینهٔ «ماموریت‌ها» و «صدور سند مأموریت» را فعال کنید.</p></section>'+cards;
+    });
+  }
+  function renderChat() {
+    var adminSeed = role === "admin" ? '<button class="small-action" data-demo-seed>Prepare sample accounts and records</button>' : "";
+    view.innerHTML = '<section class="card chat-intro"><div class="card-heading"><div><p class="eyebrow">Pilot chat</p><h2>از درخواست مشتری تا انتشار مأموریت</h2><p>Create a mission through a guided conversation</p></div></div>'+
+      '<p>The example values are editable and clearly marked as demo data.</p><div class="chat-transcript" id="chat-transcript"><div class="chat-bubble assistant">سلام! درخواست مشتری را وارد کنید؛ مقدارهای پیش‌فرض برای اجرای سریع آماده‌اند.</div></div>'+
+      '<form class="form-grid chat-form" id="simulation-form"><label>مشتری<input name="customer" value="شرکت نمونهٔ سازه" required></label><label>محل پروژه<input name="site" value="پروژهٔ شمال ـ محوطه A" required></label><label>نوع جرثقیل<input name="kind" value="telescopic" required></label><label>ظرفیت (تن)<input name="tons" type="number" min="1" value="50" required></label><label>اولویت<select name="priority"><option value="4">۴ ـ بالا</option><option value="3">۳ ـ عادی</option><option value="5">۵ ـ فوری</option></select></label><label class="wide">شرح کار<input name="scope" value="جابجایی و نصب دستگاه نمونه" required></label><button class="primary-button">ثبت و انتشار در صف اپراتورها</button></form>'+
+      '<div class="chat-actions"><button class="small-action" data-go="jobs">Open job manager</button>'+adminSeed+'</div></section>';
+    var transcript = document.querySelector("#chat-transcript");
+    var saved = JSON.parse(sessionStorage.getItem("mansur-pilot-chat") || "[]");
+    saved.forEach(function (entry) { var bubble=document.createElement("div"); bubble.className="chat-bubble "+entry.role; bubble.textContent=entry.text; transcript.appendChild(bubble); });
+  }
+  function saveChat(roleName, message) {
+    var saved = JSON.parse(sessionStorage.getItem("mansur-pilot-chat") || "[]");
+    saved.push({role:roleName,text:message}); sessionStorage.setItem("mansur-pilot-chat",JSON.stringify(saved.slice(-12)));
+  }
+  function appendChat(roleName, message) {
+    var transcript=document.querySelector("#chat-transcript"); if (!transcript) return;
+    var bubble=document.createElement("div"); bubble.className="chat-bubble "+roleName; bubble.textContent=message; transcript.appendChild(bubble);
+    transcript.scrollTop=transcript.scrollHeight; saveChat(roleName,message);
+  }
+  function marketplaceSection(offers) {
+      marketplaceSignature=offers.map(function (item) { return item.id; }).join(",");
+      var cards = offers.map(function (item) {
+        return '<article class="mission-offer"><div class="offer-top"><span class="state issued">ابلاغ‌شده</span><strong>J-'+item.id+'</strong></div><h3>'+esc(item.customer)+'</h3><p>'+esc(item.site)+' · '+esc(item.scope)+'</p><div class="offer-details"><span>'+item.tons+' تن · '+esc(item.kind)+'</span><span>اولویت '+item.priority+'/5</span></div><button class="primary-button" data-claim="'+item.id+'">Accept mission</button></article>';
+      }).join("");
+      return '<section class="card"><div class="card-heading"><div><h2>Available missions</h2><p>فقط مأموریت‌هایی نمایش داده می‌شوند که با ظرفیت پروفایل شما سازگارند.</p></div></div><div class="offer-grid">'+(cards||'<div class="empty-state"><strong>No eligible missions are available right now.</strong></div>')+'</div></section>';
+  }
+  function renderMarketplace() {
+    return api("/api/marketplace").then(function (offers) {
+      if (currentPage === "marketplace") view.innerHTML = marketplaceSection(offers);
+    });
+  }
+  function renderProfile() {
+    return api("/api/profile").then(function (data) {
+      var unit=data.unit;
+      var rows=data.jobs.map(function (item) { return '<tr><td>J-'+item.id+'</td><td>'+esc(item.customer)+'</td><td>'+esc(item.site)+'</td><td>'+item.tons+' تن</td><td>'+esc(translateText(item.state))+'</td><td>'+esc(item.assigned_at||"—")+'</td></tr>'; }).join("");
+      var events=data.execution.map(function (item) { return '<tr><td>J-'+item.job_id+'</td><td>'+esc(item.event)+'</td><td>'+esc(item.note)+'</td><td>'+esc(item.created_at)+'</td></tr>'; }).join("");
+      var finance=data.finance.map(function (item) { return '<tr><td>J-'+item.job_id+'</td><td>'+Number(item.amount_irr).toLocaleString()+' ریال</td><td>'+esc(item.posted_at)+'</td></tr>'; }).join("");
+      view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Your profile and work history</h2><p>شماره پروفایل: U-'+unit.id+' · داده‌های این صفحه فقط به همین پروفایل محدود است.</p></div></div><div class="profile-grid"><div><small>نام</small><strong>'+esc(unit.manager)+'</strong></div><div><small>موبایل</small><strong>'+esc(unit.mobile)+'</strong></div><div><small>ظرفیت</small><strong>'+unit.tons+' تن</strong></div><div><small>پلاک</small><strong>'+esc(formatPlate(unit.plate))+'</strong></div><div><small>نوع جرثقیل</small><strong>'+esc(unit.kind)+'</strong></div><div><small>وضعیت</small><strong>'+esc(translateText(unit.status))+'</strong></div></div></section>'+
+        '<section class="card"><div class="card-heading"><div><h2>سوابق مأموریت‌های من</h2></div></div>'+table(["مأموریت","مشتری","محل","ظرفیت","وضعیت","تاریخ تخصیص"],rows,"هنوز مأموریتی به شما تخصیص نیافته است.")+'</section>'+
+        '<section class="card"><div class="card-heading"><div><h2>گزارش‌های اجرای من</h2></div></div>'+table(["مأموریت","رویداد","گزارش","زمان"],events,"هنوز گزارشی ثبت نشده است.")+'</section>'+
+        '<section class="card"><div class="card-heading"><div><h2>سوابق مالی من</h2></div></div>'+table(["مأموریت","مبلغ","تاریخ ثبت"],finance,"هنوز سابقهٔ مالی ندارید.")+'</section>';
+    });
+  }
+  function renderSafety() {
+    return api("/api/safety").then(function (records) {
+      var rows=records.map(function (record) {
+        var body={}; try { body=JSON.parse(record.body||"{}"); } catch (_) {}
+        var checklist=(body.checklist||[]).map(function (item) { return esc(item.item)+" · "+esc(item.status); }).join("<br>");
+        return '<tr><td>J-'+record.job_id+'</td><td>'+esc(record.customer)+'</td><td>'+esc(record.site)+'</td><td>'+esc(checklist||"—")+'</td><td><select data-safety-status="'+record.job_id+'"><option value="pending" '+(body.status==="pending"?"selected":"")+'>در انتظار بررسی</option><option value="reviewed" '+(body.status==="reviewed"?"selected":"")+'>بررسی شد</option><option value="needs_attention" '+(body.status==="needs_attention"?"selected":"")+'>نیازمند پیگیری</option></select></td><td><input data-safety-note="'+record.job_id+'" value="'+esc(body.review_note||"")+'"></td><td><button class="small-action" data-safety-save="'+record.job_id+'">ذخیره</button></td></tr>';
+      }).join("");
+      view.innerHTML='<section class="card"><div class="card-heading"><div><h2>ایمنی و اسناد مأموریت</h2><p>چک‌لیست‌های پیش‌فرض نمایشی هستند و جای بررسی ایمنی واقعی را نمی‌گیرند.</p></div></div>'+table(["مأموریت","مشتری","محل","موارد بررسی","وضعیت","یادداشت","عملیات"],rows,"برای مأموریت ابلاغ‌شده‌ای برگهٔ بررسی ساخته نشده است.")+'</section>';
+    });
+  }
+  function renderUnits() {
+    return Promise.all([api("/api/units"),api("/api/unit-drafts")]).then(function (data) {
+      units = data[0];
+      var drafts = data[1].filter(function (d) { return d.status === "draft"; });
+      var unitRows = units.map(function (u) {
+        var statusAction = u.status === "active" ? '<button class="small-action" data-deactivate="'+u.id+'">Deactivate</button>' :
+          '<button class="small-action" data-activate="'+u.id+'">Activate</button>';
+        var action = '<div class="unit-actions"><button class="small-action" data-edit-unit="'+u.id+'">Edit</button><button class="small-action" data-contact="'+u.id+'">Call</button>'+statusAction+
+          '<span class="contact-number" id="contact-'+u.id+'" hidden><a href="tel:'+esc(u.mobile)+'">'+esc(u.mobile||"—")+'</a></span></div>';
+        var craneIcon = '<svg class="crane-mark" viewBox="0 0 48 48" aria-hidden="true"><path d="M7 39h34M12 37V14h4v23m-4-19h20m-19-4 19 9m-3-1 4 2m-1-1v12m0 0a4 4 0 1 0 8 0" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        return '<tr data-unit-row="'+u.id+'"><td><div class="capacity-display">'+craneIcon+'<span><strong>'+u.tons+'</strong><small>TON</small></span></div><small class="subcell">U-'+u.id+'</small></td>'+
+          '<td><strong>'+esc(u.manager)+'</strong><small class="subcell">'+esc(u.mobile||"—")+'</small></td>'+
+          '<td>'+plateBadge(u.plate)+'</td><td>'+esc(u.kind)+'<small class="subcell">'+esc(u.color)+'</small></td>'+
+          '<td>'+esc(u.notes||"—")+'</td><td><span class="state '+u.status+'">'+u.status+'</span></td><td>'+action+'</td></tr>';
+      }).join("");
+      var draftRows = drafts.map(function (d) {
+        var weight = [50,70,80].includes(d.source_tons) ? d.source_tons : "unknown";
+        return '<tr><td><img class="crane-icon" src="'+prefix+'/assets/crane-'+weight+'.svg" alt="'+(d.source_tons||"Unknown")+' ton crane"> D-'+d.id+'</td>'+
+          '<td>'+esc(d.manager)+'</td><td>'+esc(d.source_spec||"Missing")+
+          (d.possible_duplicate_spec ? '<small class="warning-cell">Possible duplicate specification</small>' : '')+'</td>'+
+          '<td>'+(d.source_tons ? d.source_tons+" t" : "Missing")+'</td><td><span class="state inactive">Draft</span></td></tr>';
+      }).join("");
+      var unitOptions = units.map(function (u) { return '<option value="'+u.id+'">U-'+u.id+' · '+esc(u.manager)+' · '+esc(u.plate)+'</option>'; }).join("");
+      var demoPlate={two:String(10+(units.length%89)).padStart(2,"0"),letter:"ع",three:String(100+(units.length%899)).padStart(3,"0"),region:String(10+(units.length%89)).padStart(2,"0")};
+      var demoMobile="09000000"+String(100+(units.length%900)).slice(-3);
+      var options = drafts.map(function (d) {
+        return '<option value="'+d.id+'" data-manager="'+esc(d.manager)+'" data-tons="'+(d.source_tons||"")+'" data-plate="'+esc(d.source_spec||"")+'">D-'+d.id+' · '+esc(d.manager)+'</option>';
+      }).join("");
+      view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Imported profile drafts</h2><p>'+drafts.length+' profiles require manager review before they can be assigned</p></div></div>'+
+        table(["Draft","Manager","Source specification","Capacity from source","State"],draftRows,"No pending drafts")+
+        '<p class="muted">Import the extracted workbook rows from the terminal with mansur -unit -import-source. Drafts stay out of scheduling until completed.</p></section>'+
+        '<section class="card"><div class="card-heading"><div><h2>Complete a draft profile</h2><p>Confirm the source details and supply missing contact and equipment fields</p></div></div>'+
+        '<form class="form-grid" id="draft-form"><label>Draft profile<select name="draft_id" required><option value="">Select a draft</option>'+options+'</select></label>'+
+        '<label>Manager<input name="manager" value="اپراتور نمونه" required></label><label>Mobile<input name="mobile" value="09130000100" required></label>'+plateFieldsMarkup({two:"10",letter:"ع",three:"101",region:"42"})+
+        '<label>Equipment type<input name="kind" value="telescopic" required></label><label>Capacity (tons)<input name="tons" type="number" min="1" value="50" required></label>'+
+        '<label>Color<input name="color" value="زرد" required></label><label class="wide">Special notes<input name="notes" value="پروفایل آزمایشی"></label>'+
+        '<button class="primary-button">Complete profile</button></form></section>'+
+        '<section class="card"><div class="card-heading"><div><h2>ثبت یونیت جدید</h2><p>برای اطلاعات تکمیل‌نشده مقدار نمونه و قابل ویرایش آماده است.</p></div></div>'+
+        '<form class="form-grid" id="unit-form"><label>مدیر / اپراتور<input name="manager" value="اپراتور نمونه" required></label><label>موبایل<input name="mobile" value="'+demoMobile+'" required></label>'+plateFieldsMarkup(demoPlate)+
+        '<label>نوع جرثقیل<input name="kind" value="telescopic" required></label><label>ظرفیت (تن)<input name="tons" type="number" min="1" value="50" required></label><label>رنگ<input name="color" value="زرد" required></label><label class="wide">توضیحات<input name="notes" value="پروفایل نمونه" ></label><button class="primary-button">ثبت پروفایل یونیت</button></form></section>'+
         '<section class="card"><div class="card-heading"><div><h2>Edit existing unit</h2><p>Select a unit and load its current profile</p></div></div>'+
         '<form class="form-grid" id="unit-edit-form"><label class="wide">Select a unit<select name="unit_id" required><option value="">Select a unit</option>'+unitOptions+'</select></label>'+
         '<label>Manager<input name="manager" required></label><label>Mobile<input name="mobile" required></label>'+plateFieldsMarkup()+
