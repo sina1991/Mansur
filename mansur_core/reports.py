@@ -10,6 +10,7 @@ SOURCES = {
     "unit-drafts": ("unit_drafts", "id"),
     "unit-changes": ("unit_changes", "id"),
     "jobs": ("job_report", "id"),
+    "job-changes": ("job_changes", "id"),
     "assignments": ("assignment_report", "job_id"),
     "documents": ("document_report", "job_id, kind"),
     "execution": ("execution_report", "id"),
