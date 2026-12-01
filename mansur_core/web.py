@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from . import auth, execution, finance, job, reports, scheduling, units
+from . import auth, drafts, execution, finance, job, reports, scheduling, units
 from .storage import DomainError, database
 import sqlite3
 
@@ -18,6 +18,7 @@ PAGE = Path(__file__).resolve().parent.parent / "web" / "index.html"
 STYLE = Path(__file__).resolve().parent.parent / "web" / "style.css"
 DASHBOARD = Path(__file__).resolve().parent.parent / "web" / "dashboard.html"
 SCRIPT = Path(__file__).resolve().parent.parent / "web" / "dashboard.js"
+ASSETS = Path(__file__).resolve().parent.parent / "web" / "assets"
 
 
 def render_page(user=None, message=None, register_mode=False, csrf="", base_path=""):
@@ -108,13 +109,23 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
         def do_GET(self):
             request_path = urlsplit(self.path).path
             path = request_path.removeprefix(base_path) if base_path and request_path.startswith(base_path) else request_path
-            if path in {"/style.css", "/dashboard.js"}:
+            if path in {"/style.css", "/dashboard.js"} or path.startswith("/assets/"):
                 try:
-                    content = (STYLE if path == "/style.css" else SCRIPT).read_bytes()
+                    if path == "/style.css":
+                        content = STYLE.read_bytes()
+                    elif path == "/dashboard.js":
+                        content = SCRIPT.read_bytes()
+                    else:
+                        asset_name = path.removeprefix("/assets/")
+                        if asset_name not in {"crane-50.svg", "crane-70.svg", "crane-80.svg", "crane-unknown.svg"}:
+                            raise OSError("Unknown asset")
+                        content = (ASSETS / asset_name).read_bytes()
                 except OSError:
                     self.send(404, b"Not found", "text/plain; charset=utf-8")
                     return
-                content_type = "text/css; charset=utf-8" if path == "/style.css" else "text/javascript; charset=utf-8"
+                content_type = "text/css; charset=utf-8" if path == "/style.css" else (
+                    "text/javascript; charset=utf-8" if path == "/dashboard.js" else "image/svg+xml"
+                )
                 self.send(200, content, content_type)
                 return
             cookie = self.cookies()
@@ -154,6 +165,8 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                 })
             elif path == "/api/units":
                 self.json_response(200, reports.report(db, "units"))
+            elif path == "/api/unit-drafts":
+                self.json_response(200, drafts.list_drafts(db))
             elif path == "/api/jobs":
                 self.json_response(200, reports.report(db, "jobs"))
             elif path == "/api/schedule":
@@ -173,7 +186,16 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                 self.json_response(404, {"error": "مسیر API پیدا نشد."})
 
         def do_POST_api(self, path, data, db):
-            if path == "/api/units":
+            if path == "/api/unit-drafts":
+                if data.get("action") != "complete":
+                    raise DomainError("Draft operation is invalid.")
+                result = drafts.complete(
+                    db, int(data["draft_id"]), data.get("manager", ""),
+                    data.get("mobile", ""), data.get("plate", ""),
+                    data.get("kind", ""), data.get("tons"), data.get("color", ""),
+                    data.get("notes", ""),
+                )
+            elif path == "/api/units":
                 action = data.pop("action", "add")
                 if action == "add":
                     result = units.add(db, **data)
