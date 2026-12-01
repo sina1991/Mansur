@@ -143,3 +143,18 @@ tbody tr[data-unit-row]:hover{background:#202826}
 .lang-fa .small-action,.lang-fa .primary-button,.lang-fa .logout,.lang-fa .text-button{font-family:"Vazirmatn","Tahoma",sans-serif}
 .lang-fa .contact-number{text-align:right}
 .lang-fa .stat-card i{right:auto;left:16px}
+
+.plate-fields{display:grid;grid-template-columns:.9fr .65fr 1.15fr .9fr;gap:10px;direction:ltr}
+.plate-fields label{min-width:0;text-align:center!important}
+.plate-fields input{padding:0 6px;text-align:center;direction:ltr;font-variant-numeric:tabular-nums}
+.plate-badge{display:inline-grid;grid-template-columns:auto 30px;align-items:stretch;background:#f7f8f7;color:#17201c;border:2px solid #c8d1cf;border-radius:5px;overflow:hidden;white-space:nowrap;box-shadow:0 2px 5px #0003;font-family:"DM Sans","Tahoma",sans-serif}
+.plate-main{display:flex;align-items:center;justify-content:center;padding:4px 7px;font-size:12px;font-weight:800;letter-spacing:.02em}
+.plate-region{display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:1px solid #b8c0bf;background:#e5ecee;padding:2px 3px;line-height:1.1}
+.plate-region small{font:7px "Vazirmatn","Tahoma",sans-serif;color:#34434c}
+.plate-region strong{font:700 11px "DM Sans",sans-serif;color:#17201c}
+.plate-value{direction:ltr;white-space:nowrap}
+.unit-statement{margin:15px 0;color:#aeb9ad;font-size:12px}
+.unit-statement p{margin:0 0 10px}
+.unit-statement strong{color:#e8efe5}
+.lang-fa .plate-region{border-left:1px solid #b8c0bf}
+@media(max-width:520px){.plate-fields{gap:6px}.plate-fields input{font-size:10px;padding:0 3px}}
