@@ -110,3 +110,27 @@ CREATE TABLE IF NOT EXISTS web_sessions (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS web_sessions_expiry ON web_sessions(expires_at);
+
+CREATE TABLE IF NOT EXISTS unit_drafts (
+    id INTEGER PRIMARY KEY,
+    source_name TEXT NOT NULL,
+    source_row INTEGER NOT NULL,
+    excel_row INTEGER NOT NULL,
+    source_name_raw TEXT NOT NULL,
+    manager TEXT NOT NULL,
+    source_spec TEXT,
+    source_spec_key TEXT,
+    source_tons INTEGER CHECK (source_tons > 0),
+    mobile TEXT,
+    plate TEXT,
+    kind TEXT,
+    tons INTEGER CHECK (tons > 0),
+    color TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'completed')),
+    unit_id INTEGER REFERENCES units(id),
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at TEXT,
+    UNIQUE(source_name, source_row)
+);
+CREATE INDEX IF NOT EXISTS unit_drafts_source_spec ON unit_drafts(source_spec_key);
