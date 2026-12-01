@@ -7,6 +7,7 @@ from .units import phone, plate_key
 
 SOURCES = {
     "units": ("unit_report", "id"),
+    "unit-drafts": ("unit_drafts", "id"),
     "unit-changes": ("unit_changes", "id"),
     "jobs": ("job_report", "id"),
     "assignments": ("assignment_report", "job_id"),
