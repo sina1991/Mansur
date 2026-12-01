@@ -158,7 +158,7 @@
   }
   function renderReports() {
     view.innerHTML = '<section class="card"><div class="card-heading"><div><h2>Data explorer</h2><p>Filter records from the Mansur database</p></div></div>'+
-      '<form class="form-grid" id="report-form"><label>Dataset<select name="dataset"><option>units</option><option>unit-changes</option><option>jobs</option><option>assignments</option><option>documents</option><option>execution</option><option>finance</option></select></label>'+
+      '<form class="form-grid" id="report-form"><label>Dataset<select name="dataset"><option>units</option><option>unit-drafts</option><option>unit-changes</option><option>jobs</option><option>assignments</option><option>documents</option><option>execution</option><option>finance</option></select></label>'+
       '<label class="wide">Filter expression<input name="filter" placeholder="status=active · tons>=50 · manager~Ali"></label><button class="primary-button">Run report</button></form></section>'+
       '<section class="card"><div class="card-heading"><div><h2>Results</h2><p>Matching SQLite records</p></div></div><pre class="json-output" id="report-output">Choose a dataset and run a report.</pre></section>';
   }
