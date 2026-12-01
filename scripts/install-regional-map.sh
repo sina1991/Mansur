@@ -7,8 +7,28 @@ staging="$(mktemp -d "$destination/.prepare.XXXXXXXX")"
 trap 'rm -rf -- "$staging"' EXIT
 download() { curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 "$@"; }
 
-npm pack --silent --pack-destination "$staging" \
-  maplibre-gl@5.24.0 pmtiles@4.4.0 @protomaps/basemaps@5.7.2 @mapbox/mapbox-gl-rtl-text@0.3.0
+if ! command -v curl >/dev/null || ! command -v tar >/dev/null; then
+  if command -v apt-get >/dev/null; then
+    if [[ "$(id -u)" == 0 ]]; then
+      apt-get update
+      apt-get install -y ca-certificates curl tar
+    elif command -v sudo >/dev/null; then
+      sudo apt-get update
+      sudo apt-get install -y ca-certificates curl tar
+    else
+      printf '%s\n' 'Install curl and tar, then run this command again.' >&2
+      exit 1
+    fi
+  else
+    printf '%s\n' 'This installer needs curl and tar. Install them, then run again.' >&2
+    exit 1
+  fi
+fi
+
+download 'https://registry.npmjs.org/maplibre-gl/-/maplibre-gl-5.24.0.tgz' -o "$staging/maplibre-gl-5.24.0.tgz"
+download 'https://registry.npmjs.org/pmtiles/-/pmtiles-4.4.0.tgz' -o "$staging/pmtiles-4.4.0.tgz"
+download 'https://registry.npmjs.org/@protomaps/basemaps/-/basemaps-5.7.2.tgz' -o "$staging/protomaps-basemaps-5.7.2.tgz"
+download 'https://registry.npmjs.org/@mapbox/mapbox-gl-rtl-text/-/mapbox-gl-rtl-text-0.3.0.tgz' -o "$staging/mapbox-mapbox-gl-rtl-text-0.3.0.tgz"
 mkdir -p "$staging/public/licenses"
 extract() { tar -xOf "$staging/$1" "package/$2" > "$staging/public/$3"; }
 for asset in maplibre-gl-csp.js maplibre-gl-csp-worker.js maplibre-gl.css; do

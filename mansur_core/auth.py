@@ -79,6 +79,15 @@ def register(db, name, email="", mobile="", password="1234", role="operator", *,
     return _public_user(db, cursor.lastrowid)
 
 
+def promote_admin(db, mobile):
+    mobile = normalize_mobile(mobile)
+    user = db.execute("SELECT id FROM users WHERE mobile = ?", (mobile,)).fetchone()
+    if user is None:
+        raise DomainError("برای این شماره حسابی پیدا نشد. شماره و فایل پایگاه‌داده را بررسی کنید.")
+    db.execute("UPDATE users SET role = 'admin' WHERE id = ?", (user["id"],))
+    return _public_user(db, user["id"])
+
+
 def authenticate(db, login, password):
     login = (login or "").strip()
     if "@" in login:

@@ -143,6 +143,7 @@ def parser():
             "add": (create_user, ("name", TEXT), ("mobile", TEXT), ("password", TEXT),
                     ("role", ("admin", "job_manager", "operator"), "operator")),
             "show": (access.list_users,),
+            "promote-admin": (auth.promote_admin, ("mobile", TEXT)),
             "access": (change_access, ("user_id", ID), ("permission", access.PERMISSIONS), ("state", ("on", "off"))),
         },
         "profile": {
