@@ -17,9 +17,8 @@
 <body class="dashboard-body lang-fa">
 <div class="app-shell">
 <main class="workspace">
-<header class="dash-header"><div><p class="eyebrow" data-i18n="FLEET OPERATIONS">FLEET OPERATIONS</p><h1 id="page-title">Overview</h1></div>
-<div class="account"><button id="language-toggle" class="logout" type="button">English</button><label class="theme-control"><span data-i18n="Theme">ظاهر</span>
-<select id="theme-select"><option value="dark" data-i18n="Industrial dark">تیرهٔ صنعتی</option><option value="light" data-i18n="Light">روشن</option><option value="contrast" data-i18n="High contrast">کنتراست بالا</option></select></label><span class="online-dot"></span><span id="account-name"></span><form action="/logout" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><button class="logout" data-i18n="Sign out">Sign out</button></form></div></header>
+<header class="dash-header"><h1 id="page-title">Overview</h1>
+<div class="account"><button id="language-toggle" class="logout" type="button" aria-label="Change language">English</button><select id="theme-select" aria-label="Theme"><option value="dark" data-i18n="Industrial dark">تیرهٔ صنعتی</option><option value="light" data-i18n="Light">روشن</option><option value="contrast" data-i18n="High contrast">کنتراست بالا</option></select><form action="/logout" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><button class="logout" data-i18n="Sign out">Sign out</button></form></div></header>
 <div id="toast" class="toast" hidden></div><section id="view" class="view"></section>
 <footer class="dash-footer">Mansur <span data-i18n="Fleet management workspace">Fleet management workspace</span></footer>
 </main>

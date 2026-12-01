@@ -77,7 +77,7 @@ def simulate_mission(db, customer, site, kind, tons, scope, priority):
 def parser():
     root = argparse.ArgumentParser(
         prog="mansur", description="Mansur pilot: crane fleet, missions, profiles, reports and demo data",
-        epilog="Pilot quick start:\n  mansur demo seed\n  mansur web start --host 0.0.0.0 --port 45678 --insecure-http\n  mansur job -h\n  mansur user -h\n\nSample accounts are shown after `mansur demo seed`.",
+        epilog="Quick start:\n  mansur demo seed\n  mansur service install\n  mansur update\n  mansur job -h\n  mansur user -h\n\nSample accounts are shown after `mansur demo seed`. `mansur update` pulls main and restarts the system service.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     root.add_argument("--db", default=os.environ.get("MANSUR_DB", "~/.local/share/mansur/units.sqlite3"))
@@ -176,6 +176,12 @@ def parser():
     setup.add_argument("--source", default="", help="Protomaps archive URL or local path")
     setup.add_argument("--refresh", action="store_true", help="replace the installed map using a recent build")
     setup.set_defaults(install_map=True)
+    groups.add_parser("update", help="update Mansur from main and restart its system service").set_defaults(update_project=True)
+    service_actions = groups.add_parser("service", help="install or control the Mansur system service")
+    service_sub = service_actions.add_subparsers(dest="service_action", required=True)
+    service_sub.add_parser("install", help="install, enable and restart the systemd service")
+    service_sub.add_parser("restart", help="restart the systemd service")
+    service_sub.add_parser("status", help="show the systemd service status")
     for group, commands in specs.items():
         if group == "web":
             actions = groups.add_parser("web", help="run the web dashboard").add_subparsers(dest="action", required=True)
@@ -240,6 +246,18 @@ def main():
     if fields.get("install_map"):
         script = Path(__file__).resolve().parent.parent / "scripts" / "install-regional-map.sh"
         return subprocess.call(["bash", str(script), fields["source"], "refresh" if fields["refresh"] else ""])
+    project = Path(__file__).resolve().parent.parent
+    if fields.pop("update_project", False):
+        return subprocess.call(["bash", str(project / "scripts" / "update.sh")])
+    if fields.get("group") == "service":
+        action = fields["service_action"]
+        script = project / "scripts" / "install-service.sh"
+        if action == "install":
+            return subprocess.call(["bash", str(script)])
+        command = ["systemctl", "status" if action == "status" else "restart", "mansur.service"]
+        if os.geteuid() != 0:
+            command.insert(0, "sudo")
+        return subprocess.call(command)
     handler = fields.pop("handler")
     path = fields.pop("db")
     del fields["group"], fields["action"]

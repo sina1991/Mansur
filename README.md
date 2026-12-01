@@ -14,6 +14,28 @@ export MANSUR_DB="$HOME/.local/share/mansur/pilot.sqlite3"
 ./mansur web start --host 0.0.0.0 --port 45678 --insecure-http
 ```
 
+برای اجرای پایدار روی سروری که systemd دارد، ابتدا همان مسیر دیتابیس مورد استفادهٔ فعلی را تعیین کنید و سرویس را نصب کنید:
+
+```bash
+export MANSUR_DB="$HOME/.local/share/mansur/pilot.sqlite3"
+./mansur service install
+```
+
+این فرمان سرویس `mansur.service` را فعال و اجرا می‌کند. برای دریافت نسخهٔ جدید از `main`، آماده‌سازی نقشه در صورت ناقص بودن فایل‌های آن، و راه‌اندازی مجدد سرویس:
+
+```bash
+./mansur update
+```
+
+وضعیت و راه‌اندازی مجدد دستی سرویس:
+
+```bash
+./mansur service status
+./mansur service restart
+```
+
+سرویس از همان `MANSUR_DB` استفاده می‌کند که هنگام نصب مشخص شده است. در صورت تغییر مسیر دیتابیس، متغیر را با مسیر درست export و `./mansur service install` را دوباره اجرا کنید. این کار داده‌ها را حذف یا جایگزین نمی‌کند.
+
 اگر `45678` اشغال است، با `ss -ltnp 'sport = :45678'` برنامهٔ روی آن را پیدا کنید. برای جایگزینی Mansur، نمونهٔ قبلی را از همان ترمینال یا سرویس خودش متوقف کنید و نسخهٔ جدید را با همان مسیر SQLite اجرا کنید. سپس در مرورگر کامپیوترهای شرکت باز کنید:
 
 ```text
