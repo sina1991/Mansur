@@ -23,16 +23,11 @@ def database(path):
             ).fetchone()
             if legacy:
                 raise DomainError("Legacy prototype database. Use a new --db path; the original database is preserved.")
-            schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-            db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nPRAGMA user_version = 3;\nCOMMIT;")
-        elif version == 1:
-            schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-            db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nPRAGMA user_version = 3;\nCOMMIT;")
-        elif version == 2:
-            schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
-            db.executescript("BEGIN IMMEDIATE;\\n" + schema + "\\nPRAGMA user_version = 3;\\nCOMMIT;")
-        elif version != 3:
+        elif version not in {1, 2, 3, 4}:
             raise DomainError(f"Unsupported database version {version}.")
+        if version < 4:
+            schema = Path(__file__).with_name("schema.sql").read_text(encoding="utf-8")
+            db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nPRAGMA user_version = 4;\nCOMMIT;")
         db.execute("BEGIN IMMEDIATE")
         with db:
             yield db

@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     priority INTEGER NOT NULL CHECK (priority BETWEEN 1 AND 5),
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS job_changes (
+    id INTEGER PRIMARY KEY,
+    job_id INTEGER NOT NULL REFERENCES jobs(id),
+    action TEXT NOT NULL,
+    snapshot TEXT NOT NULL CHECK (json_valid(snapshot)),
+    changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS assignments (
     job_id INTEGER PRIMARY KEY REFERENCES jobs(id),
     unit_id INTEGER NOT NULL REFERENCES units(id),
