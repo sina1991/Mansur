@@ -101,18 +101,28 @@ def parser():
 
 def normalize(argv):
     args = list(argv)
-    index = 1 if args and args[0].startswith("--db=") else 0
-    if args and args[0] == "--db":
-        index = 2
-    for position in range(index, min(index + 2, len(args))):
-        value = args[position]
+    normalized = []
+    index = 0
+    while index < len(args):
+        value = args[index]
+        if value == "-" and index + 1 < len(args):
+            # Accept the spaced form shown in shell examples: "mansur - unit".
+            normalized.append(args[index + 1].lstrip("-"))
+            index += 2
+            continue
         if value.startswith("-") and not value.startswith("--") and value != "-h":
-            args[position] = value[1:]
-    return args
+            value = value[1:]
+        normalized.append(value)
+        index += 1
+    return normalized
 
 
 def main():
-    fields = vars(parser().parse_args(normalize(sys.argv[1:])))
+    arguments = normalize(sys.argv[1:])
+    if not arguments:
+        parser().print_help()
+        return 0
+    fields = vars(parser().parse_args(arguments))
     handler = fields.pop("handler")
     path = fields.pop("db")
     del fields["group"], fields["action"]

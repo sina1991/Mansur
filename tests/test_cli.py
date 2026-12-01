@@ -90,3 +90,14 @@ class MansurCLI(unittest.TestCase):
             outcomes = list(pool.map(lambda _: self.invoke(*args), range(2)))
         self.assertEqual(sorted(result.returncode for result in outcomes), [0, 1])
         self.assertIn("Deactivate it first", next(result.stderr for result in outcomes if result.returncode))
+
+    def test_help_and_spaced_single_dash_syntax(self):
+        empty = subprocess.run(
+            [sys.executable, str(self.launcher)], env=self.env, text=True, capture_output=True,
+        )
+        self.assertEqual(empty.returncode, 0)
+        self.assertIn("positional arguments", empty.stdout)
+        self.assertEqual(self.cli("-", "unit", "-", "show"), [])
+        self.add_unit("رضا", "CR-1")
+        self.assertEqual(self.cli("-", "unit", "-", "show")[0]["manager"], "رضا")
+        self.assertEqual(self.cli("-unit", "-show")[0]["manager"], "رضا")
