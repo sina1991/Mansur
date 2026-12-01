@@ -506,7 +506,7 @@ def serve(host="127.0.0.1", port=45678, db_path=None, secure_cookies=True, base_
                     if form.get("mode") == "register":
                         user = auth.register(
                             db, form.get("name", ""), "",
-                            form.get("mobile", ""), form.get("password", "1234"),
+                            auth.normalize_signup_mobile(form.get("mobile", "")), form.get("password", "1234"),
                             link_existing=False,
                         )
                     else:

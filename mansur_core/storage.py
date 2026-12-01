@@ -16,6 +16,7 @@ def database(path):
     try:
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys = ON")
+        db.execute("BEGIN IMMEDIATE")
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if version == 0:
             legacy = db.execute(
@@ -30,7 +31,8 @@ def database(path):
             db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nPRAGMA user_version = 4;\nCOMMIT;")
             version = 4
         if version < 5:
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             user_columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
             assignment_columns = {row[1] for row in db.execute("PRAGMA table_info(assignments)")}
             if "role" not in user_columns:
@@ -43,7 +45,8 @@ def database(path):
             db.commit()
             version = 5
         if version < 6:
-            db.execute("BEGIN IMMEDIATE")
+            if not db.in_transaction:
+                db.execute("BEGIN IMMEDIATE")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS user_permissions (
                     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -55,7 +58,8 @@ def database(path):
             db.execute("PRAGMA user_version = 6")
             db.commit()
             version = 6
-        db.execute("BEGIN IMMEDIATE")
+        if not db.in_transaction:
+            db.execute("BEGIN IMMEDIATE")
         with db:
             if version < 7 and db.execute("PRAGMA user_version").fetchone()[0] < 7:
                 db.execute("ALTER TABLE jobs ADD COLUMN gps_source_url TEXT")

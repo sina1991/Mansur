@@ -105,3 +105,16 @@ class MansurCLI(unittest.TestCase):
         self.add_unit("رضا", "CR-1")
         self.assertEqual(self.cli("-", "unit", "-", "show")[0]["manager"], "رضا")
         self.assertEqual(self.cli("-unit", "-show")[0]["manager"], "رضا")
+
+    def test_first_registered_user_becomes_admin_and_accepts_national_mobile(self):
+        first = self.cli(
+            "-user", "-add", "--name", "مدیر نخست", "--mobile", "9151504623",
+            "--password", "1234", "--role", "operator",
+        )
+        self.assertEqual(first["role"], "admin")
+        self.assertEqual(first["mobile"], "+989151504623")
+        second = self.cli(
+            "-user", "-add", "--name", "اپراتور", "--mobile", "9151504624",
+            "--password", "1234", "--role", "operator",
+        )
+        self.assertEqual(second["role"], "operator")

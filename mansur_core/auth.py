@@ -25,11 +25,21 @@ def normalize_email(value):
 def normalize_mobile(value):
     digits = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
     value = value.translate(digits).replace(" ", "").replace("-", "")
+    if re.fullmatch(r"9[0-9]{9}", value):
+        value = "+98" + value
     if re.fullmatch(r"09[0-9]{9}", value):
         value = "+98" + value[1:]
     if not MOBILE.fullmatch(value):
-        raise DomainError("شماره موبایل را وارد کنید؛ برای نمونه 09120000000.")
+        raise DomainError("شماره موبایل را با ۱۰ رقم و بدون + یا صفر ابتدایی وارد کنید؛ نمونه: 9151504623.")
     return value
+
+
+def normalize_signup_mobile(value):
+    digits = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+    value = str(value or "").translate(digits)
+    if not re.fullmatch(r"9[0-9]{9}", value):
+        raise DomainError("شماره موبایل باید دقیقاً ۱۰ رقم و با ۹ شروع شود؛ نمونه: 9151504623.")
+    return "+98" + value
 
 
 def password_hash(password, salt=None):
@@ -49,6 +59,8 @@ def register(db, name, email="", mobile="", password="1234", role="operator", *,
     name = (name or "کاربر نمونه").strip() or "کاربر نمونه"
     mobile = normalize_mobile(mobile)
     role = role if role in ROLES else "operator"
+    if not db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+        role = "admin"
     if email and email.strip():
         email = normalize_email(email)
     else:

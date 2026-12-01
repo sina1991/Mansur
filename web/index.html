@@ -40,10 +40,10 @@
             <input name="name" autocomplete="name" placeholder="نام کامل">
           </label>
           <label id="login-wrap">ایمیل یا شماره موبایل
-            <input name="login" autocomplete="username" placeholder="name@example.com یا 0912..." required>
+            <input name="login" autocomplete="username" placeholder="9151504623 یا name@example.com" required>
           </label>
           <label id="mobile-wrap" hidden>شماره موبایل
-            <input name="mobile" type="tel" autocomplete="tel" placeholder="0912 000 0000">
+            <input name="mobile" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="9151504623" pattern="9[0-9]{9}" maxlength="10" title="۱۰ رقم، با ۹ شروع شود و بدون + یا صفر ابتدایی" required>
           </label>
           <label>گذرواژه
             <span class="password-field">
@@ -51,7 +51,7 @@
               <button class="show-password" type="button" aria-label="نمایش گذرواژه">◉</button>
             </span>
           </label>
-          <p class="hint" id="password-hint" hidden>حساب اپراتور بدون کد تأیید شماره ساخته می‌شود. گذرواژه می‌تواند ۴ نویسهٔ ساده باشد.</p>
+          <p class="hint" id="password-hint" hidden>شماره را با ۱۰ رقم و بدون + یا صفر ابتدایی وارد کنید. اولین حساب، مدیر سیستم می‌شود؛ حساب‌های بعدی اپراتور هستند. تأیید پیامکی لازم نیست و گذرواژهٔ ۴ نویسه‌ای پذیرفته می‌شود.</p>
           <button class="submit" type="submit" id="submit">ورود به حساب <span>←</span></button>
         </form>
         <p class="terms">با ادامه، شرایط استفاده و حریم خصوصی Mansur را می‌پذیرید.</p>

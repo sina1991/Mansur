@@ -18,6 +18,8 @@ def plate_key(value):
 
 def phone(value):
     value = value.translate(DIGITS)
+    if re.fullmatch(r"9[0-9]{9}", value):
+        return "+98" + value
     if re.fullmatch(r"09[0-9]{9}", value):
         return "+98" + value[1:]
     if re.fullmatch(r"\+[1-9][0-9]{7,14}", value):
