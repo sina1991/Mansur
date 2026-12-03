@@ -27,4 +27,3 @@
 ## Compact English prompt
 
 > Independently review the pinned Mansur revision for a crane-rental buyer. Cite inspected code and reproducible tests. Separate pilot evidence, first-delivery scope and production readiness. Estimate hours and rates independently, deduplicate work, label unsupported claims, and compare relevant delivered projects and three-year SaaS costs. State rate date, currency, taxes and exclusions, and itemize the 20%, 30% and 40% discount scenarios. Check RIGHTS.md and applicable component licenses before treating access as permission to reproduce code. Do not include personal data in your report.
-

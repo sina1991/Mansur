@@ -9,4 +9,3 @@
 دسترسی به کد، مجوز انتشار داده‌های ورودی مشتری یا نام اشخاص را تعیین نمی‌کند. پیش از عرضهٔ محیط دمو یا انتشار گزارش، از دادهٔ ساختگی یا دادهٔ دارای مجوز استفاده کنید و اطلاعات شناسایی‌پذیر را تکرار نکنید.
 
 For proprietary Mansur material, verify the applicable rights before copying, redistributing, deploying, or creating derivative work. GitHub's terms and third-party licenses continue to apply. For acquisition or commercial reuse, verify explicit permission and its scope with the rights holder.
-
