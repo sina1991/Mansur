@@ -12,13 +12,14 @@
 <script src="/mission-map.js" defer></script>
 <script src="/vendor/qrcode.js" defer></script>
 <script src="/execution.js" defer></script>
-<script src="/dashboard.js" defer></script>
+<link rel="stylesheet" href="/dashboard.css">
+<script type="module" src="/dashboard.js"></script>
 </head>
 <body class="dashboard-body lang-fa">
 <div class="app-shell">
 <main class="workspace">
 <header class="dash-header"><h1 id="page-title">Overview</h1>
-<div class="account"><button id="language-toggle" class="logout" type="button" aria-label="Change language">English</button><select id="theme-select" aria-label="Theme"><option value="dark" data-i18n="Industrial dark">تیرهٔ صنعتی</option><option value="light" data-i18n="Light">روشن</option><option value="contrast" data-i18n="High contrast">کنتراست بالا</option></select><form action="/logout" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><button class="logout" data-i18n="Sign out">Sign out</button></form></div></header>
+<div class="account"><button id="language-toggle" class="logout" type="button" aria-label="Change language">English</button><select id="theme-select" aria-label="Theme"><option value="industrial">Industrial</option><option value="enterprise">Modern Enterprise</option><option value="contrast" data-i18n="High contrast">کنتراست بالا</option></select><form action="/logout" method="post"><input type="hidden" name="csrf" value="{{csrf}}"><button class="logout" data-i18n="Sign out">Sign out</button></form></div></header>
 <div id="toast" class="toast" hidden></div><section id="view" class="view"></section>
 <footer class="dash-footer">Mansur <span data-i18n="Fleet management workspace">Fleet management workspace</span></footer>
 </main>

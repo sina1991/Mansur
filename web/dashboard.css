@@ -1,0 +1,72 @@
+:root[data-theme="industrial"] .dashboard-body {
+  --surface: #242b27; --page: #171c19; --panel: #1b231e; --field: #191f1b;
+  --ink: #f8f6ed; --secondary-ink: #c0c8bf; --edge: #434f45;
+  --accent: #f4be4d; --on-accent: #222719; --selected: #3f3724;
+  color-scheme: dark;
+}
+:root[data-theme="enterprise"] .dashboard-body {
+  --surface: #fff; --page: #f2f5fc; --panel: #fff; --field: #f5f7fd;
+  --ink: #1a294a; --secondary-ink: #495e7f; --edge: #d4ddee;
+  --accent: #294fb9; --on-accent: #fff; --selected: #e7eeff;
+  color-scheme: light;
+}
+.module-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.dashboard-body .dashboard-module { margin: 0; min-width: 0; padding: 14px; }
+.module-grid[data-design="industrial"] .dashboard-module { border-radius: 7px; }
+.module-grid[data-design="industrial"] :is([data-module="dispatch"],[data-module="missions"]:first-child) {
+  border-block-start: 4px solid var(--accent);
+}
+.module-grid[data-design="enterprise"] .dashboard-module {
+  border-radius: 16px; box-shadow: 0 3px 12px #17327a0c;
+}
+.module-grid[data-design="enterprise"] [data-module="operations"] {
+  background: var(--selected);
+}
+.module-heading {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  margin-block-end: 10px;
+}
+.module-heading h2 { margin: 0; font-size: 1.05rem; }
+.module-content > .module-message { margin-block: 8px; }
+.module-metrics {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 86px), 1fr)); gap: 7px;
+}
+.module-metric {
+  display: grid; align-content: start; gap: 4px; min-width: 0; padding: 8px;
+  border: 1px solid var(--edge); background: var(--field); border-radius: 7px;
+}
+.module-metric strong { color: var(--ink); font-size: 1.3rem; }
+.module-metric span { color: var(--secondary-ink); font-size: .8rem; overflow-wrap: anywhere; }
+.module-rows { list-style: none; padding: 0; margin: 0; }
+.module-row {
+  border-block-start: 1px solid var(--edge); padding-block: 8px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere;
+}
+.module-row:first-child { border-block-start: 0; }
+.module-metrics + .module-rows { margin-block-start: 8px; }
+.module-row small { color: var(--secondary-ink); display: block; margin-block-start: 3px; }
+.module-row .small-action { flex-shrink: 0; max-width: 50%; }
+.module-scroll, .module-map-list { max-height: 320px; overflow: auto; }
+.module-map { height: 215px; }
+.module-map[hidden] { display: none; }
+.module-map-list { max-height: 180px; }
+.module-links {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 136px),1fr)); gap: 8px;
+}
+.dashboard-body .module-grid button:is(.small-action,.primary-button) { min-height: 44px; }
+.dashboard-body .module-grid .module-links button { text-align: start; background: var(--field); }
+.dashboard-body .module-grid .small-action:hover { background: var(--selected); color: var(--ink); }
+@media (max-width: 560px) {
+  .dashboard-body .dash-header { flex-wrap: wrap; gap: 7px; }
+  .dashboard-body .account { flex-wrap: wrap; justify-content: start; }
+  .dashboard-body .account :is(button,select) { min-height: 44px; }
+}
+@media (min-width: 700px) {
+  .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .module-grid :is([data-module="workspace"],[data-module="marketplace"]) { grid-column: 1 / -1; }
+}
+@media (min-width: 1120px) {
+  .module-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .module-grid[data-design="industrial"] :is([data-module="dispatch"],[data-module="missions"]:first-child),
+  .module-grid[data-design="enterprise"] :is([data-module="operations"],[data-module="map"]) { grid-column: span 2; }
+}

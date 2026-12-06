@@ -27,6 +27,13 @@ SCRIPT = Path(__file__).resolve().parent.parent / "web" / "dashboard.js"
 ASSETS = Path(__file__).resolve().parent.parent / "web" / "assets"
 TRACK_PAGE = PAGE.with_name("track.html")
 EXTRA_STATIC = {
+    "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
+    **{f"/dashboard/{name}.js": (f"dashboard/{name}.js", "text/javascript; charset=utf-8")
+       for name in (
+           "overview", "components", "forms", "translations", "missions", "fleet", "operations", "location",
+           "units-page", "jobs-page", "schedule-page", "finance-page", "reports-page", "users-page",
+           "chat-page", "safety-page", "profile-page", "marketplace-page",
+       )},
     "/track.js": ("track.js", "text/javascript; charset=utf-8"),
     "/mission-map.js": ("mission-map.js", "text/javascript; charset=utf-8"),
     "/execution.js": ("execution.js", "text/javascript; charset=utf-8"),
